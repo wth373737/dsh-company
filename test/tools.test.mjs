@@ -26,13 +26,17 @@ function makeHarness({ agents = {} } = {}) {
   const routes = new Map()
   const started = []
   const sent = []
+  const listeners = new Map()
 
   const ctx = {
     effect(fn) {
       const disposer = fn()
       return typeof disposer === 'function' ? disposer : () => {}
     },
-    on() {
+    on(event, listener) {
+      const bucket = listeners.get(event) ?? []
+      bucket.push(listener)
+      listeners.set(event, bucket)
       return () => {}
     },
     tools: {
@@ -68,7 +72,17 @@ function makeHarness({ agents = {} } = {}) {
   }
 
   apply(ctx, {})
-  return { ctx, tools, routes, started, sent, agents }
+  return {
+    ctx,
+    tools,
+    routes,
+    started,
+    sent,
+    agents,
+    async emit(event, payload) {
+      for (const listener of listeners.get(event) ?? []) await listener(payload)
+    },
+  }
 }
 
 /** 发一条 HTTP 请求给已注册的路由。 */
@@ -390,5 +404,57 @@ test('工具层：审计返回跨职位时间线，详情返回可发/可收边'
     assert.equal(detail.status, 200)
     assert.ok(detail.json.edges.out.includes('leader'), '子可以发父')
     assert.ok(detail.json.edges.in.includes('leader'), '父可以发子')
+  })
+})
+
+test('工具层：自动轮换在空闲时换掉达到阈值的下属，leader 不动', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    const state = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: state.json.approvals[0].id, decision: 'approve' },
+    })
+
+    await h.tools.get('company_send').execute({ to: 'dept-art', body: '开始' }, { agent, signal })
+    const deptId = h.started[0].childId
+    const dept = { id: deptId, session: { header: { cwd: workspace } } }
+    h.agents[deptId] = dept
+
+    await h.tools.get('company_archive').execute({ body: '交接：做完的与没做完的' }, { agent: dept, signal })
+
+    await callRoute(h.routes.get('/dsh-company/api/settings'), {
+      method: 'POST',
+      body: { rotation: { auto: true, deptTurns: 1 } },
+    })
+
+    // 一次完整的回合：running → idle，空闲时触发自动轮换。
+    await h.emit('agent/status', { agent: dept, status: 'running' })
+    await h.emit('agent/status', { agent: dept, status: 'idle' })
+
+    assert.equal(h.started.length, 2, '应当为这个职位新建会话')
+    const rotated = h.started[1].childId
+    assert.notEqual(rotated, deptId)
+
+    const detail = await callRoute(h.routes.get('/dsh-company/api/role'), {
+      url: `/dsh-company/api/role?sessionId=${agent.id}&roleId=dept-art`,
+    })
+    assert.equal(detail.json.role.session, rotated, '职位应当已重绑到新会话')
+    assert.equal(detail.json.role.id, 'dept-art')
+
+    // leader 不会被自动轮换。
+    const leader = await callRoute(h.routes.get('/dsh-company/api/role'), {
+      url: `/dsh-company/api/role?sessionId=${agent.id}&roleId=leader`,
+    })
+    assert.equal(leader.json.role.session, agent.id)
   })
 })
