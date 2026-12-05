@@ -135,11 +135,27 @@ window.__ModuleLoader__.load({
         load()
       }, [load])
 
-      // 回合进行中不会触发重新挂载，所以面板打开时短轮询、关闭时慢轮询，
-      // 这样 leader 在回合里新增的待批能自己冒出来（不用切会话）。
+      // 优先用宿主推送：编制目录每写入一次就推一条 changed，收到即重拉。
+      React.useEffect(() => {
+        if (!active || typeof sessionId !== 'string' || sessionId.length === 0) return undefined
+        let source
+        try {
+          source = new EventSource(`${api}/events?sessionId=${encodeURIComponent(sessionId)}`)
+          source.addEventListener('changed', () => {
+            load()
+          })
+        } catch {
+          // 不支持 SSE 时只剩下面的兜底轮询。
+        }
+        return () => {
+          if (source) source.close()
+        }
+      }, [active, sessionId, load])
+
+      // 兜底：SSE 断开或事件丢失时仍会收敛，频率放得很低。
       React.useEffect(() => {
         if (!active) return undefined
-        const period = open ? 3000 : 8000
+        const period = open ? 30000 : 60000
         const timer = setInterval(() => {
           load()
         }, period)

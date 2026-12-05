@@ -9,6 +9,7 @@ import {
   CompanyStore,
   canSend,
   defaultRoster,
+  onCompanyChange,
   parseEdge,
   sha256,
   verifyEdgeChain,
@@ -293,5 +294,31 @@ test('日志计数：按 kind+ref 精确统计直交配额', async () => {
     assert.equal(await store.countLogRef('dept-exec', 'submit', 'session-1'), 2)
     assert.equal(await store.countLogRef('dept-exec', 'submit', 'session-2'), 1)
     assert.equal(await store.countLogRef('dept-exec', 'submit', 'session-3'), 0)
+  })
+})
+
+test('变更监听：写操作会通知，读操作不会', async () => {
+  await withStore(async (store) => {
+    await store.init()
+    let count = 0
+    onCompanyChange(() => {
+      count += 1
+    })
+    try {
+      await store.appendLog('dept-exec', 'note', '一')
+      assert.equal(count, 1)
+
+      await store.appendEdge('leader', 'dept-exec', '二')
+      assert.equal(count, 2)
+
+      await store.writeManual('dept-exec', '# 手册')
+      assert.equal(count, 3)
+
+      await store.readLogTail('dept-exec')
+      await store.readRoster()
+      assert.equal(count, 3)
+    } finally {
+      onCompanyChange(() => {})
+    }
   })
 })
