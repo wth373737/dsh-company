@@ -105,6 +105,7 @@ node test/delivery.test.mjs
 node test/guard.test.mjs
 node test/quota.test.mjs
 node test/tool.test.mjs
+node test/tools.test.mjs
 ```
 
 测试全部是纯 Node（`node:test`），不需要 Harness 在跑。投递路径用假 ctx 覆盖了惰性唤醒、父子/兄弟/跨分支载体、并发上限与钉住。

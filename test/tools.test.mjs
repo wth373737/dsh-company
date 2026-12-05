@@ -1,0 +1,286 @@
+// @ts-check
+/**
+ * 工具层集成测试。
+ *
+ * store/delivery/guard 的单测覆盖的是"零件"，这里覆盖的是 lib/index.js 里
+ * 真正注册给模型的工具与路由：用工假 ctx 把工具抓出来，按 agent 身份调用，
+ * 验证审批、惰性到岗、投递、配额、撤销这些跨模块的行为。
+ */
+
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+// DSH_HOME 必须在 import 之前设置：插件在模块加载时读它决定激活登记表的位置。
+const HOME = await mkdtemp(path.join(os.tmpdir(), 'dsh-company-home-'))
+process.env.DSH_HOME = HOME
+const { apply } = await import('../lib/index.js')
+
+const signal = new AbortController().signal
+
+/** 假 ctx：抓取工具与路由，记录会话创建与消息投递。 */
+function makeHarness({ agents = {} } = {}) {
+  const tools = new Map()
+  const routes = new Map()
+  const started = []
+  const sent = []
+
+  const ctx = {
+    effect(fn) {
+      const disposer = fn()
+      return typeof disposer === 'function' ? disposer : () => {}
+    },
+    on() {
+      return () => {}
+    },
+    tools: {
+      register(definition) {
+        tools.set(definition.name, definition)
+        return () => tools.delete(definition.name)
+      },
+      guard() {
+        return () => {}
+      },
+    },
+    webServer: {
+      register(route) {
+        routes.set(route.path, route)
+        return () => routes.delete(route.path)
+      },
+    },
+    agents: { get: (id) => agents[id] },
+    subagents: {
+      async startActivation(spec) {
+        started.push(spec)
+        // 让被唤醒的职位"上线"：后续投递才走 sendMessage 而不是再次唤醒。
+        agents[spec.childId] = { id: spec.childId, status: 'idle' }
+        return { childId: spec.childId, result: Promise.resolve({}) }
+      },
+      async sendMessage(sender, target, content, options) {
+        sent.push({ sender, target, content, options })
+      },
+      async drainChildren() {},
+    },
+    commands: { async execute() { return { kind: 'success' } } },
+    systemPrompt: { section: () => () => {} },
+  }
+
+  apply(ctx, {})
+  return { ctx, tools, routes, started, sent, agents }
+}
+
+/** 发一条 HTTP 请求给已注册的路由。 */
+function callRoute(route, { method = 'GET', url = '/', body } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = {
+      method,
+      url,
+      headers: { origin: 'http://127.0.0.1:60436', host: '127.0.0.1:60436' },
+      socket: { remoteAddress: '127.0.0.1' },
+      async *[Symbol.asyncIterator]() {
+        if (body !== undefined) yield Buffer.from(JSON.stringify(body))
+      },
+    }
+    let out = ''
+    const res = {
+      statusCode: 200,
+      setHeader() {},
+      end(chunk) {
+        out += chunk ?? ''
+        try {
+          resolve({ status: this.statusCode, json: JSON.parse(out) })
+        } catch (error) {
+          reject(error)
+        }
+      },
+    }
+    Promise.resolve(route.handler(req, res)).catch(reject)
+  })
+}
+
+async function withWorkspace(fn) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'dsh-company-ws-'))
+  try {
+    return await fn(dir)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/** 一个 leader 会话 agent：open 之后它就是编制根。
+ *  每个用例用唯一 id，否则会命中共享激活登记表里上一轮留下的记录。 */
+let sessionSeq = 0
+function leaderAgent(workspace, id = `session-leader-${(sessionSeq += 1)}`) {
+  return { id, session: { header: { cwd: workspace } } }
+}
+
+test('工具层：open 建编制并绑定 leader，status 能看到职位', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+
+    const opened = await h.tools.get('company_open').execute({}, { agent, signal })
+    assert.equal(opened.ok, true)
+    assert.equal(opened.roles.length, 3)
+
+    const status = await h.tools.get('company_status').execute({}, { agent, signal })
+    assert.equal(status.ok, true)
+    const leader = status.roles.find((row) => row.id === 'leader')
+    assert.equal(leader.session, agent.id)
+    assert.equal(leader.submitQuota, null) // leader 不限
+  })
+})
+
+test('工具层：新建部门先待批，经用户路由批准后才出现且静默', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+
+    const hire = await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    assert.equal(hire.code, 'pending-approval')
+
+    let status = await h.tools.get('company_status').execute({}, { agent, signal })
+    assert.equal(
+      status.roles.some((row) => row.id === 'dept-art'),
+      false,
+    )
+
+    const state = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    assert.equal(state.status, 200)
+    assert.equal(state.json.approvals.length, 1)
+    assert.equal(state.json.approvals[0].name, '美术部')
+
+    const approved = await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: state.json.approvals[0].id, decision: 'approve' },
+    })
+    assert.equal(approved.status, 200)
+    assert.equal(approved.json.state, 'silent')
+
+    status = await h.tools.get('company_status').execute({}, { agent, signal })
+    const art = status.roles.find((row) => row.id === 'dept-art')
+    assert.ok(art)
+    assert.equal(art.session, null) // 静默：批准不建会话
+    assert.equal(h.started.length, 0)
+  })
+})
+
+test('工具层：给静默职位派活会唤醒一次，随后 message 落边文档且对方能读', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    const state = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: state.json.approvals[0].id, decision: 'approve' },
+    })
+
+    const sentResult = await h.tools
+      .get('company_send')
+      .execute({ to: 'dept-art', body: '先做界面草图' }, { agent, signal })
+    assert.equal(sentResult.ok, true)
+    assert.equal(sentResult.delivery.started, true)
+    assert.equal(h.started.length, 1)
+
+    const childId = h.started[0].childId
+    const deptAgent = { id: childId, session: { header: { cwd: workspace } } }
+    h.agents[childId] = deptAgent
+
+    const read = await h.tools.get('company_read').execute({}, { agent: deptAgent, signal })
+    assert.equal(read.ok, true)
+    assert.equal(read.inbox.length, 1)
+    assert.equal(read.inbox[0].blocks[0].body, '先做界面草图')
+  })
+})
+
+test('工具层：直交配额按会话计数，超限拒绝', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    const state = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: state.json.approvals[0].id, decision: 'approve' },
+    })
+    await h.tools.get('company_send').execute({ to: 'dept-art', body: '开始吧' }, { agent, signal })
+    const deptAgent = { id: h.started[0].childId, session: { header: { cwd: workspace } } }
+    h.agents[deptAgent.id] = deptAgent
+
+    // 部门 leader 配额是 4：前 4 次成功，第 5 次拒绝。
+    for (let i = 0; i < 4; i += 1) {
+      const ok = await h.tools
+        .get('company_submit')
+        .execute({ layer: 1, body: `第 ${i + 1} 包` }, { agent: deptAgent, signal })
+      assert.equal(ok.ok, true, `第 ${i + 1} 次应当成功`)
+    }
+    const blocked = await h.tools
+      .get('company_submit')
+      .execute({ layer: 1, body: '第 5 包' }, { agent: deptAgent, signal })
+    assert.equal(blocked.ok, false)
+    assert.equal(blocked.code, 'quota-exhausted')
+  })
+})
+
+test('工具层：撤销部门走审批，批准后职位消失', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    let state = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: state.json.approvals[0].id, decision: 'approve' },
+    })
+
+    const fire = await h.tools.get('company_fire').execute({ role: 'dept-art' }, { agent, signal })
+    assert.equal(fire.code, 'pending-approval')
+
+    state = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    const pending = state.json.approvals.find((item) => item.action === 'fire')
+    assert.ok(pending)
+
+    const removed = await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: pending.id, decision: 'approve' },
+    })
+    assert.equal(removed.status, 200)
+    assert.equal(removed.json.fired, 'dept-art')
+
+    const status = await h.tools.get('company_status').execute({}, { agent, signal })
+    assert.equal(
+      status.roles.some((row) => row.id === 'dept-art'),
+      false,
+    )
+  })
+})
