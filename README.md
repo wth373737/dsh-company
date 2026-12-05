@@ -1,0 +1,122 @@
+# dsh-company — 编制系统
+
+把多个 DSH 会话组织成一个**有编制、有手册、有日志、有审批门禁**的组织，而不是一堆随意派生的子对话。
+
+- 用户只和 **leader** 对话；
+- 职位（role）独立于会话存在：会话可以轮换，职位、手册、日志、往来文档留在工作区；
+- 部门增撤要**用户**批准，执行者增撤要 **leader** 批准——批准前职位根本不存在；
+- 职位默认**静默**：不创建会话、不消耗配额，收到任务时才唤醒；
+- 跨职位沟通写成**只追加的关系文档**（每个方向一个文件，带哈希链），角色只能读写给自己的那一份。
+
+## 安装
+
+这是一个 DSH 工作区 bundle。在 DSH 里用插件管理器安装目录：
+
+```
+plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
+```
+
+或直接把它加到某个 profile 的依赖里（`link:<path>` / `file:<path>`），再由 `cordis.patch.yml` 插入一行：
+
+```yaml
+- insert:
+    - id: company
+      name: dsh-company
+      config: {}
+```
+
+> 注意：本包**零外部依赖**。它不 import 任何 `@deepseek-ai/*` 包——以 `link:` 方式安装的工作区插件解析不到 Harness 自带的包，所以工具声明器（`defineTool`）在 `lib/core/tool.js` 里自带了一份。
+
+可选配置：`maxRunning`（同时在跑的编制会话上限，默认 3）。
+
+## 使用
+
+对话输入框的工具行会出现一颗胶囊：
+
+```
+● 公司 · 关      ← 点一下开启，本会话成为 leader
+● 公司 · 开      ← 开启后旁边出现「组织」
+```
+
+「组织」面板：
+
+- 职位列表（层号、名称、在岗/未到岗），点开看详情；
+- 详情里可读**手册**、**日志尾部**、模型/权限钉住、直交配额，手册可直接编辑；
+- 待批事项（新增/撤销部门或执行者）在这里批准或拒绝。
+
+## 工具面
+
+所有职位可见：
+
+| 工具 | 作用 |
+|---|---|
+| `company_status` | 编制快照（角色、层、会话、未读、配额） |
+| `company_read` | 读自己的入箱（可按 seq 游标） |
+| `company_send` | 向允许的边追加一条并唤醒对方 |
+| `company_submit` / `company_read_layer` | 写 / 读不可变的 layer 包 |
+| `company_archive` | 往自己日志追加归档块（轮换前置） |
+| `company_hire` / `company_fire` | 登记 / 撤销职位（都只登记待批） |
+| `company_release` | 让职位回到静默（释放会话，保留职位与日志） |
+| `company_rotate` / `company_handover` | 轮换 / 补交接块（只能对自己直接下属） |
+
+仅 leader：`company_approve`（批准执行者增撤）、`company_report`（阶段报告）、`company_open`（初始化编制，过渡入口）。
+
+## 目录
+
+```
+<workspace>/.company/
+  roster.json                    编制表（原子写）
+  roles/<roleId>/MANUAL.md       工作手册
+  roles/<roleId>/LOG.md          运行日志（只追加）
+  edges/<from>__to__<to>.md      关系文档（只追加 + 哈希链）
+  layers/L<n>/                   第 n 层的不可变包 + 清单
+  reports/                       阶段报告
+  inbox/<roleId>.json            入箱游标
+  approvals.json                 审批账
+  queue.json                     待投队列（并发上限打满时）
+```
+
+## 机械保证 vs 提示词
+
+代码挡住的：单在职、只追加、layer 一次写死、边方向、归档前置、增撤审批、批准只建职位不建会话、编制目录只能经 `company_*` 工具写入、读隔离（`read`/`glob`/`grep` 按路径判定，shell 一律拒绝访问编制目录）。
+
+只靠提示词的：归档内容是否完整、摘要是否失真。UI 上这两类要分开标注。
+
+## 直交配额
+
+`company_submit` 的次数按**当前会话**计数，轮换后重置：
+
+| 职位 | 配额 |
+|---|---|
+| leader | 不限 |
+| 测试部门 leader | 8 |
+| 测试执行者 | 6 |
+| 部门 leader | 4 |
+| 执行者 | 2 |
+
+依据原始设计"每个执行者的打标签次数受限，而测试部门的提交限制最小"——即测试部门份额最多。
+
+## 开发
+
+```sh
+node --check lib/index.js
+node test/store.test.mjs
+node test/delivery.test.mjs
+node test/guard.test.mjs
+node test/quota.test.mjs
+node test/tool.test.mjs
+```
+
+测试全部是纯 Node（`node:test`），不需要 Harness 在跑。投递路径用假 ctx 覆盖了惰性唤醒、父子/兄弟/跨分支载体、并发上限与钉住。
+
+## 已知限制
+
+- 读围栏按路径文本判定，刻意构造的 shell 命令仍可能绕过；它是挡主路，不是沙箱。
+- 权限钉住在会话启动后落地，第一轮存在极小窗口。
+- leader 轮换尚未实现（等 UI 想清楚"用户怎么切到新会话"）。
+- 组织面板目前是平铺列表，不是树；边关系只能从工具语义推断。
+- 状态靠轮询刷新（3–8 秒），不是事件驱动。
+
+## 许可
+
+MIT

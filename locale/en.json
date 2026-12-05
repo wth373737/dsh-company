@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Company Org",
+    "description": "Organizes multiple agents into an establishment with positions, work manuals, run logs and append-only relationship documents; the user switches it on from the conversation UI, and the model only executes the establishment."
+  }
+}

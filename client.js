@@ -1,0 +1,451 @@
+// @ts-check
+/**
+ * 编制系统的浏览器半区。
+ *
+ * 两件事：
+ *  1. 输入框工具行上的开关——是否让当前会话进入编制，由用户按，不由模型判断；
+ *  2. 开关旁边的「组织」——展开当前编制表（谁在第几层、到岗没有）。
+ *
+ * 状态全部来自宿主路由，模型没有任何能改变它的工具。
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-company',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const api = '/dsh-company/api'
+
+    const pill = {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: 5,
+      height: 26,
+      padding: '0 9px',
+      borderRadius: 13,
+      border: '1px solid var(--dsh-border, rgba(127,127,127,0.35))',
+      background: 'transparent',
+      color: 'inherit',
+      cursor: 'pointer',
+      font: 'inherit',
+      fontSize: 12,
+      lineHeight: '18px',
+      whiteSpace: 'nowrap',
+    }
+
+    const dotStyle = (on) => ({
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      background: on ? '#2fb37a' : '#9aa4b2',
+    })
+
+    const miniBtn = {
+      height: 22,
+      padding: '0 8px',
+      borderRadius: 11,
+      border: '1px solid var(--dsh-border, rgba(127,127,127,0.35))',
+      background: 'transparent',
+      color: 'inherit',
+      cursor: 'pointer',
+      font: 'inherit',
+      fontSize: 11,
+      lineHeight: '18px',
+    }
+
+    const preStyle = {
+      margin: '2px 0 0',
+      maxHeight: 120,
+      overflow: 'auto',
+      whiteSpace: 'pre-wrap',
+      wordBreak: 'break-word',
+      fontSize: 11,
+      lineHeight: '16px',
+      opacity: 0.9,
+      background: 'rgba(127,127,127,0.10)',
+      borderRadius: 6,
+      padding: '4px 6px',
+    }
+
+    const textareaStyle = {
+      width: '100%',
+      minHeight: 96,
+      boxSizing: 'border-box',
+      marginTop: 2,
+      padding: '4px 6px',
+      borderRadius: 6,
+      border: '1px solid var(--dsh-border, rgba(127,127,127,0.35))',
+      background: 'rgba(127,127,127,0.10)',
+      color: 'inherit',
+      font: 'inherit',
+      fontSize: 11,
+      lineHeight: '16px',
+      resize: 'vertical',
+    }
+
+    const panelStyle = {
+      position: 'fixed',
+      right: 24,
+      bottom: 112,
+      width: 320,
+      maxHeight: 380,
+      overflowY: 'auto',
+      padding: '10px 12px',
+      borderRadius: 12,
+      border: '1px solid var(--dsh-border, rgba(127,127,127,0.35))',
+      background: 'rgba(127,127,127,0.14)',
+      backdropFilter: 'blur(14px)',
+      WebkitBackdropFilter: 'blur(14px)',
+      boxShadow: '0 12px 32px rgba(0,0,0,0.22)',
+      color: 'inherit',
+      fontSize: 12,
+      lineHeight: '20px',
+      zIndex: 40,
+      textAlign: 'left',
+    }
+
+    function CompanyControl(props) {
+      const sessionId = props.sessionId
+      const [active, setActive] = React.useState(false)
+      const [roles, setRoles] = React.useState([])
+      const [approvals, setApprovals] = React.useState([])
+      const [detail, setDetail] = React.useState(null)
+      const [editing, setEditing] = React.useState(false)
+      const [draft, setDraft] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [open, setOpen] = React.useState(false)
+      const [note, setNote] = React.useState('')
+
+      const load = React.useCallback(async () => {
+        if (typeof sessionId !== 'string' || sessionId.length === 0) return
+        try {
+          const res = await fetch(`${api}/state?sessionId=${encodeURIComponent(sessionId)}`, {
+            headers: { accept: 'application/json' },
+          })
+          const data = await res.json()
+          setActive(data.active === true)
+          setRoles(Array.isArray(data.roles) ? data.roles : [])
+          setApprovals(Array.isArray(data.approvals) ? data.approvals : [])
+        } catch {
+          // 宿主未就绪时保持关闭态，不打断输入。
+        }
+      }, [sessionId])
+
+      React.useEffect(() => {
+        load()
+      }, [load])
+
+      // 回合进行中不会触发重新挂载，所以面板打开时短轮询、关闭时慢轮询，
+      // 这样 leader 在回合里新增的待批能自己冒出来（不用切会话）。
+      React.useEffect(() => {
+        if (!active) return undefined
+        const period = open ? 3000 : 8000
+        const timer = setInterval(() => {
+          load()
+        }, period)
+        return () => clearInterval(timer)
+      }, [active, open, load])
+
+      const toggle = async () => {
+        if (busy || typeof sessionId !== 'string' || sessionId.length === 0) return
+        setBusy(true)
+        setNote('')
+        try {
+          const res = await fetch(`${api}/toggle`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, enabled: !active }),
+          })
+          const data = await res.json()
+          if (data.ok === false) setNote(data.message ?? '操作失败')
+          await load()
+        } catch (error) {
+          setNote(String(error))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const decide = async (approvalId, decision) => {
+        setBusy(true)
+        setNote('')
+        try {
+          const res = await fetch(`${api}/approve`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, approvalId, decision }),
+          })
+          const data = await res.json()
+          if (data.ok === false) setNote(data.message ?? '操作失败')
+          await load()
+        } catch (error) {
+          setNote(String(error))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const openDetail = async (roleId) => {
+        setEditing(false)
+        setDetail({ id: roleId, loading: true })
+        try {
+          const res = await fetch(
+            `${api}/role?sessionId=${encodeURIComponent(sessionId)}&roleId=${encodeURIComponent(roleId)}`,
+            { headers: { accept: 'application/json' } },
+          )
+          const data = await res.json()
+          setDetail(data.ok === false ? { id: roleId, error: data.message ?? '读取失败' } : { ...data, loading: false })
+        } catch (error) {
+          setDetail({ id: roleId, error: String(error) })
+        }
+      }
+
+      const saveManual = async () => {
+        const roleId = detail?.role?.id ?? detail?.id
+        if (!roleId) return
+        setDetail((current) => ({ ...current, loading: true, error: undefined }))
+        try {
+          const res = await fetch(`${api}/manual`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, roleId, body: draft }),
+          })
+          const data = await res.json()
+          if (data.ok === false) {
+            setDetail((current) => ({ ...current, loading: false, error: data.message ?? '保存失败' }))
+            return
+          }
+          setEditing(false)
+          await openDetail(roleId)
+        } catch (error) {
+          setDetail((current) => ({ ...current, loading: false, error: String(error) }))
+        }
+      }
+
+      const detailView = detail
+        ? h(
+            'div',
+            { style: { marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid rgba(127,127,127,0.25)' } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 } },
+              h('button', { type: 'button', onClick: () => setDetail(null), style: miniBtn }, '← 返回'),
+              h('span', { style: { opacity: 0.85 } }, detail.role?.name ?? detail.id ?? ''),
+            ),
+            detail.loading
+              ? h('div', { style: { opacity: 0.6 } }, '读取中…')
+              : detail.error
+                ? h('div', { style: { color: '#d9534f' } }, detail.error)
+                : h(
+                    'div',
+                    null,
+                    h('div', null, `L${detail.role.layer} · ${detail.role.kind}`),
+                    h('div', null, `上级 ${detail.role.parent ?? '—'}`),
+                    h('div', null, `会话 ${detail.role.session ?? '未到岗'}`),
+                    h('div', null, `模型 ${detail.role.model ?? '默认'} · 权限 ${detail.role.permission ?? '默认'}`),
+                    h(
+                      'div',
+                      null,
+                      `直交配额 ${detail.submitQuota === null ? '不限' : `${detail.submitUsed}/${detail.submitQuota}`}`,
+                    ),
+                    h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 } },
+                      h('span', { style: { opacity: 0.6 } }, '手册'),
+                      editing
+                        ? null
+                        : h(
+                            'button',
+                            {
+                              type: 'button',
+                              onClick: () => {
+                                setDraft(detail.manual ?? '')
+                                setEditing(true)
+                              },
+                              style: miniBtn,
+                            },
+                            '编辑',
+                          ),
+                    ),
+                    editing
+                      ? h(
+                          'div',
+                          null,
+                          h('textarea', {
+                            value: draft,
+                            onChange: (event) => setDraft(event.target.value),
+                            style: textareaStyle,
+                          }),
+                          h(
+                            'div',
+                            { style: { display: 'flex', gap: 6, marginTop: 4 } },
+                            h('button', { type: 'button', onClick: saveManual, style: miniBtn }, '保存'),
+                            h('button', { type: 'button', onClick: () => setEditing(false), style: miniBtn }, '取消'),
+                          ),
+                        )
+                      : h('pre', { style: preStyle }, detail.manual || '（空）'),
+                    h('div', { style: { marginTop: 6, opacity: 0.6 } }, '日志尾部'),
+                    h('pre', { style: preStyle }, detail.logTail || '（空）'),
+                  ),
+          )
+        : null
+
+      const panel =
+        open && active
+          ? h(
+              'div',
+              { style: panelStyle },
+              detail ? detailView : null,
+              h(
+                'div',
+                { style: { display: 'flex', justifyContent: 'space-between', marginBottom: 6, opacity: 0.75 } },
+                h('span', null, '编制'),
+                h('span', null, `${roles.length} 个职位`),
+              ),
+              approvals.length > 0
+                ? h(
+                    'div',
+                    { style: { marginBottom: 8 } },
+                    h(
+                      'div',
+                      { style: { opacity: 0.8, marginBottom: 2, color: '#d99a2b' } },
+                      `待批 ${approvals.length}`,
+                    ),
+                    approvals.map((item) =>
+                      h(
+                        'div',
+                        {
+                          key: item.id,
+                          style: {
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '4px 0',
+                            borderTop: '1px solid rgba(127,127,127,0.18)',
+                          },
+                        },
+                        h(
+                          'span',
+                          { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' } },
+                          `${item.action === 'fire' ? '撤销' : '新增'} ${item.name}（${item.kind === 'dept' ? '部门' : '执行者'}）`,
+                        ),
+                        h(
+                          'button',
+                          { type: 'button', onClick: () => decide(item.id, 'approve'), style: miniBtn },
+                          '批准',
+                        ),
+                        h(
+                          'button',
+                          { type: 'button', onClick: () => decide(item.id, 'reject'), style: miniBtn },
+                          '拒绝',
+                        ),
+                      ),
+                    ),
+                  )
+                : null,
+              roles.length === 0
+                ? h('div', { style: { opacity: 0.6 } }, '还没有职位')
+                : roles.map((role) =>
+                    h(
+                      'div',
+                      {
+                        key: role.id,
+                        onClick: () => openDetail(role.id),
+                        title:
+                          [role.model ? `模型 ${role.model}` : null, role.permission ? `权限 ${role.permission}` : null]
+                            .filter(Boolean)
+                            .join(' · ') || undefined,
+                        style: {
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '5px 0',
+                          cursor: 'pointer',
+                          borderTop: '1px solid rgba(127,127,127,0.18)',
+                        },
+                      },
+                      h('span', { style: { opacity: 0.55, width: 30 } }, `L${role.layer}`),
+                      h(
+                        'span',
+                        { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' } },
+                        role.name,
+                      ),
+                      h(
+                        'span',
+                        { style: { opacity: 0.6, fontSize: 11 } },
+                        role.session ? '在岗' : '未到岗',
+                      ),
+                    ),
+                  ),
+              note.length > 0 ? h('div', { style: { marginTop: 8, opacity: 0.75 } }, note) : null,
+            )
+          : null
+
+      return h(
+        'span',
+        { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+        h(
+          'button',
+          {
+            type: 'button',
+            onClick: toggle,
+            disabled: busy,
+            'aria-pressed': active,
+            title: '编制系统由你开关：开启后本会话成为 leader，关闭后只保留文档',
+            style: {
+              ...pill,
+              background: active ? 'rgba(47,179,122,0.14)' : 'transparent',
+              borderColor: active ? 'rgba(47,179,122,0.55)' : 'var(--dsh-border, rgba(127,127,127,0.35))',
+              opacity: busy ? 0.6 : 1,
+            },
+          },
+          h('span', { style: dotStyle(active) }),
+          h('span', null, active ? '公司 · 开' : '公司 · 关'),
+        ),
+        active
+          ? h(
+              'button',
+              {
+                type: 'button',
+                onClick: () => {
+                  setOpen((value) => {
+                    const next = !value
+                    if (next) load()
+                    return next
+                  })
+                },
+                title: '查看当前编制与待批事项',
+                style: {
+                  ...pill,
+                  padding: '0 7px',
+                  opacity: 0.9,
+                  ...(approvals.length > 0
+                    ? {
+                        borderColor: 'rgba(217,154,43,0.65)',
+                        background: 'rgba(217,154,43,0.14)',
+                      }
+                    : {}),
+                },
+              },
+              approvals.length > 0 ? `组织 · 待批${approvals.length}` : '组织',
+            )
+          : null,
+        panel,
+      )
+    }
+
+    CompanyControl.displayName = 'CompanyControl'
+
+    return {
+      inject: ['slots'],
+      apply(ctx) {
+        ctx.slots.inject('conversation.input.right', () =>
+          ctx.slots.register(
+            { name: 'conversation.input.right', id: 'company-toggle', order: 10 },
+            CompanyControl,
+          ),
+        )
+      },
+    }
+  },
+})
