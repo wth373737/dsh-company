@@ -113,6 +113,8 @@ window.__ModuleLoader__.load({
       const [editing, setEditing] = React.useState(false)
       const [draft, setDraft] = React.useState('')
       const [audit, setAudit] = React.useState(null)
+      const [claimable, setClaimable] = React.useState(null)
+      const [forceHint, setForceHint] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [open, setOpen] = React.useState(false)
       const [note, setNote] = React.useState('')
@@ -127,6 +129,7 @@ window.__ModuleLoader__.load({
           setActive(data.active === true)
           setRoles(Array.isArray(data.roles) ? data.roles : [])
           setApprovals(Array.isArray(data.approvals) ? data.approvals : [])
+          setClaimable(data.claimable ?? null)
         } catch {
           // 宿主未就绪时保持关闭态，不打断输入。
         }
@@ -194,6 +197,31 @@ window.__ModuleLoader__.load({
           })
           const data = await res.json()
           if (data.ok === false) setNote(data.message ?? '操作失败')
+          await load()
+        } catch (error) {
+          setNote(String(error))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const claimLeader = async (force) => {
+        setBusy(true)
+        setNote('')
+        try {
+          const res = await fetch(`${api}/claim-leader`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, force: force === true }),
+          })
+          const data = await res.json()
+          if (data.ok === false) {
+            if (String(data.message ?? '').includes('强制')) setForceHint(true)
+            setNote(data.message ?? '接任失败')
+            return
+          }
+          setForceHint(false)
+          setNote(`已接任 leader（原 ${data.previous ?? '空'}）`)
           await load()
         } catch (error) {
           setNote(String(error))
@@ -279,6 +307,7 @@ window.__ModuleLoader__.load({
                       null,
                       `直交配额 ${detail.submitQuota === null ? '不限' : `${detail.submitUsed}/${detail.submitQuota}`}`,
                     ),
+                    h('div', null, `回合 ${detail.turns ?? 0}/${detail.turnLimit ?? '—'}${detail.rotationDue ? ' · 已到阈值' : ''}`),
                     h('div', null, `可发 ${(detail.edges?.out ?? []).join(', ') || '—'}`),
                     h('div', null, `可收 ${(detail.edges?.in ?? []).join(', ') || '—'}`),
                     h(
@@ -482,7 +511,7 @@ window.__ModuleLoader__.load({
                       h(
                         'span',
                         { style: { opacity: 0.6, fontSize: 11 } },
-                        role.session ? '在岗' : '未到岗',
+                        role.session ? (role.rotationDue ? '在岗 · 该轮换' : '在岗') : '未到岗',
                       ),
                     ),
                   ),
@@ -537,6 +566,19 @@ window.__ModuleLoader__.load({
                 },
               },
               approvals.length > 0 ? `组织 · 待批${approvals.length}` : '组织',
+            )
+          : null,
+        !active && claimable
+          ? h(
+              'button',
+              {
+                type: 'button',
+                onClick: () => claimLeader(forceHint),
+                disabled: busy,
+                title: `接任 ${claimable.workspace} 的 leader`,
+                style: { ...pill, opacity: busy ? 0.6 : 1 },
+              },
+              forceHint ? '强制接任 leader' : '接任 leader',
             )
           : null,
         panel,

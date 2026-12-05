@@ -314,6 +314,49 @@ test('工具层：设置页读写，改完立刻影响配额', async () => {
   })
 })
 
+test('工具层：新会话接任 leader（先归档或强制），旧会话退出编制', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+
+    const next = { id: `${agent.id}-next`, session: { header: { cwd: workspace } } }
+    h.agents[next.id] = next
+
+    const state = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${next.id}`,
+    })
+    assert.equal(state.json.active, false)
+    assert.equal(state.json.claimable.archived, false)
+
+    const blocked = await callRoute(h.routes.get('/dsh-company/api/claim-leader'), {
+      method: 'POST',
+      body: { sessionId: next.id },
+    })
+    assert.equal(blocked.status, 409)
+    assert.equal(blocked.json.code, 'archive-required')
+
+    await h.tools.get('company_archive').execute({ body: '交接：任务进度与未决事项' }, { agent, signal })
+
+    const claimed = await callRoute(h.routes.get('/dsh-company/api/claim-leader'), {
+      method: 'POST',
+      body: { sessionId: next.id },
+    })
+    assert.equal(claimed.status, 200)
+    assert.equal(claimed.json.previous, agent.id)
+
+    const oldState = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    assert.equal(oldState.json.active, false, '旧会话应当退出编制')
+
+    const status = await h.tools.get('company_status').execute({}, { agent: next, signal })
+    assert.equal(status.ok, true)
+    assert.equal(status.roles.find((row) => row.id === 'leader').session, next.id)
+  })
+})
+
 test('工具层：审计返回跨职位时间线，详情返回可发/可收边', async () => {
   await withWorkspace(async (workspace) => {
     const h = makeHarness()
