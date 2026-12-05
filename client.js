@@ -112,6 +112,7 @@ window.__ModuleLoader__.load({
       const [detail, setDetail] = React.useState(null)
       const [editing, setEditing] = React.useState(false)
       const [draft, setDraft] = React.useState('')
+      const [audit, setAudit] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
       const [open, setOpen] = React.useState(false)
       const [note, setNote] = React.useState('')
@@ -238,6 +239,20 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const openAudit = async () => {
+        setDetail(null)
+        setAudit({ loading: true })
+        try {
+          const res = await fetch(`${api}/audit?sessionId=${encodeURIComponent(sessionId)}&limit=60`, {
+            headers: { accept: 'application/json' },
+          })
+          const data = await res.json()
+          setAudit(data.ok === false ? { error: data.message ?? '读取失败' } : { entries: data.entries ?? [] })
+        } catch (error) {
+          setAudit({ error: String(error) })
+        }
+      }
+
       const detailView = detail
         ? h(
             'div',
@@ -264,6 +279,8 @@ window.__ModuleLoader__.load({
                       null,
                       `直交配额 ${detail.submitQuota === null ? '不限' : `${detail.submitUsed}/${detail.submitQuota}`}`,
                     ),
+                    h('div', null, `可发 ${(detail.edges?.out ?? []).join(', ') || '—'}`),
+                    h('div', null, `可收 ${(detail.edges?.in ?? []).join(', ') || '—'}`),
                     h(
                       'div',
                       { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 } },
@@ -306,17 +323,92 @@ window.__ModuleLoader__.load({
           )
         : null
 
+      const auditView = audit
+        ? h(
+            'div',
+            { style: { marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid rgba(127,127,127,0.25)' } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 } },
+              h('button', { type: 'button', onClick: () => setAudit(null), style: miniBtn }, '← 关闭'),
+              h('span', { style: { opacity: 0.85 } }, `审计 · 最近 ${(audit.entries ?? []).length} 条`),
+            ),
+            audit.loading
+              ? h('div', { style: { opacity: 0.6 } }, '读取中…')
+              : audit.error
+                ? h('div', { style: { color: '#d9534f' } }, audit.error)
+                : (audit.entries ?? []).map((entry) =>
+                    h(
+                      'div',
+                      {
+                        key: `${entry.role}-${entry.seq}`,
+                        style: { padding: '3px 0', borderTop: '1px solid rgba(127,127,127,0.15)' },
+                      },
+                      h(
+                        'div',
+                        { style: { fontSize: 11, opacity: 0.7 } },
+                        `${String(entry.at).slice(11, 19)} · ${entry.roleName} · ${entry.kind}`,
+                      ),
+                      entry.body.length > 0
+                        ? h(
+                            'div',
+                            {
+                              style: {
+                                fontSize: 11,
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                                maxHeight: 48,
+                                overflow: 'auto',
+                              },
+                            },
+                            entry.body.slice(0, 300),
+                          )
+                        : null,
+                    ),
+                  ),
+          )
+        : null
+
+      // 按上下级把平铺列表排成树：深度只影响缩进，行本身仍可点开详情。
+      const ordered = (() => {
+        const byParent = new Map()
+        for (const role of roles) {
+          const key = role.parent ?? ''
+          const bucket = byParent.get(key) ?? []
+          bucket.push(role)
+          byParent.set(key, bucket)
+        }
+        const out = []
+        const seen = new Set()
+        const walk = (parentKey, depth) => {
+          for (const role of byParent.get(parentKey) ?? []) {
+            if (seen.has(role.id)) continue
+            seen.add(role.id)
+            out.push({ role, depth })
+            walk(role.id, depth + 1)
+          }
+        }
+        walk('', 0)
+        for (const role of roles) if (!seen.has(role.id)) out.push({ role, depth: 0 })
+        return out
+      })()
+
       const panel =
         open && active
           ? h(
               'div',
               { style: panelStyle },
-              detail ? detailView : null,
+              audit ? auditView : detail ? detailView : null,
               h(
                 'div',
-                { style: { display: 'flex', justifyContent: 'space-between', marginBottom: 6, opacity: 0.75 } },
+                { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, opacity: 0.85 } },
                 h('span', null, '编制'),
-                h('span', null, `${roles.length} 个职位`),
+                h(
+                  'span',
+                  { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+                  h('span', { style: { opacity: 0.75 } }, `${roles.length} 个职位`),
+                  h('button', { type: 'button', onClick: openAudit, style: miniBtn }, '审计'),
+                ),
               ),
               approvals.length > 0
                 ? h(
@@ -361,7 +453,7 @@ window.__ModuleLoader__.load({
                 : null,
               roles.length === 0
                 ? h('div', { style: { opacity: 0.6 } }, '还没有职位')
-                : roles.map((role) =>
+                : ordered.map(({ role, depth }) =>
                     h(
                       'div',
                       {
@@ -376,6 +468,7 @@ window.__ModuleLoader__.load({
                           alignItems: 'center',
                           gap: 8,
                           padding: '5px 0',
+                          paddingLeft: 6 + depth * 14,
                           cursor: 'pointer',
                           borderTop: '1px solid rgba(127,127,127,0.18)',
                         },

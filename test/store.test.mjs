@@ -322,3 +322,20 @@ test('变更监听：写操作会通知，读操作不会', async () => {
     }
   })
 })
+
+test('日志条目：结构化解析 kind/ref 与多行正文', async () => {
+  await withStore(async (store) => {
+    await store.init()
+    await store.appendLog('dept-exec', 'archive', '任务进度：一', { ref: 'session-1' })
+    await store.appendLog('dept-exec', 'note', '第二行\n第三行')
+
+    const entries = await store.readLogEntries('dept-exec')
+    assert.equal(entries.length, 2)
+    assert.equal(entries[0].kind, 'archive')
+    assert.equal(entries[0].ref, 'session-1')
+    assert.equal(entries[0].body, '任务进度：一')
+    assert.equal(entries[1].kind, 'note')
+    assert.equal(entries[1].ref, null)
+    assert.equal(entries[1].body, '第二行\n第三行')
+  })
+})

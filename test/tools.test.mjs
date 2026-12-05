@@ -284,3 +284,39 @@ test('工具层：撤销部门走审批，批准后职位消失', async () => {
     )
   })
 })
+
+test('工具层：审计返回跨职位时间线，详情返回可发/可收边', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    const state = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: state.json.approvals[0].id, decision: 'approve' },
+    })
+
+    const audit = await callRoute(h.routes.get('/dsh-company/api/audit'), {
+      url: `/dsh-company/api/audit?sessionId=${agent.id}&limit=20`,
+    })
+    assert.equal(audit.status, 200)
+    assert.ok(audit.json.entries.length > 0, '审计应当有内容')
+    assert.ok(audit.json.entries.every((entry) => entry.roleName && entry.at))
+    // 时间线按时间倒序：最新的一条不会早于最后一条。
+    const times = audit.json.entries.map((entry) => entry.at)
+    assert.deepEqual(times, [...times].sort().reverse())
+
+    const detail = await callRoute(h.routes.get('/dsh-company/api/role'), {
+      url: `/dsh-company/api/role?sessionId=${agent.id}&roleId=dept-art`,
+    })
+    assert.equal(detail.status, 200)
+    assert.ok(detail.json.edges.out.includes('leader'), '子可以发父')
+    assert.ok(detail.json.edges.in.includes('leader'), '父可以发子')
+  })
+})
