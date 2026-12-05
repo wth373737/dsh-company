@@ -109,6 +109,24 @@ node test/tool.test.mjs
 
 测试全部是纯 Node（`node:test`），不需要 Harness 在跑。投递路径用假 ctx 覆盖了惰性唤醒、父子/兄弟/跨分支载体、并发上限与钉住。
 
+## 更新与维护
+
+DSH profile 用 `link:` 指向本目录，改完代码不需要重装：
+
+1. 改 `lib/` 或 `client.js`；
+2. 跑上面的测试；
+3. `plugin_manager(action:"set_bundle", target:"dsh-company", enabled:true)` 让宿主重新加载；
+4. 客户端改动刷新一次页面；
+5. 提交并推送。
+
+```sh
+git add -A
+git commit -m "feat: ..."
+git push
+```
+
+设计契约见 [docs/DESIGN.md](docs/DESIGN.md)：不变量、层级、三条通道、存储布局、轮换门禁、开关归属。
+
 ## 已知限制
 
 - 读围栏按路径文本判定，刻意构造的 shell 命令仍可能绕过；它是挡主路，不是沙箱。
