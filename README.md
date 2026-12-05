@@ -45,6 +45,18 @@ plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
 - 待批事项（新增/撤销部门或执行者）在这里批准或拒绝；
 - 「审计」按钮打开跨职位时间线（开/关/到岗/唤醒/提交/归档/手册修改）。
 
+**设置**：DSH 设置页 →「编制系统」，可改这些数（保存后立即生效，越界值回落默认）：
+
+| 项 | 说明 |
+|---|---|
+| 同时运行的会话上限 | 默认 3 |
+| 审计默认条数 | 默认 60 |
+| 直交配额 5 档 | leader / 测试部门 leader / 测试执行者 / 部门 leader / 执行者；leader 留空 = 不限 |
+| 轮换阈值 | 按会话回合数，三档（执行者 / 部门 / leader）；目前只存储，轮换执行在下一步接入 |
+| 自动轮换 | 开关，默认关 |
+
+设置存在 `$DSH_HOME/dsh-company/settings.json`。
+
 ## 工具面
 
 所有职位可见：
@@ -108,6 +120,7 @@ node test/quota.test.mjs
 node test/tool.test.mjs
 node test/tools.test.mjs
 node test/errors.test.mjs
+node test/settings.test.mjs
 ```
 
 测试全部是纯 Node（`node:test`），不需要 Harness 在跑。投递路径用假 ctx 覆盖了惰性唤醒、父子/兄弟/跨分支载体、并发上限与钉住。

@@ -285,6 +285,35 @@ test('工具层：撤销部门走审批，批准后职位消失', async () => {
   })
 })
 
+test('工具层：设置页读写，改完立刻影响配额', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+
+    const before = await callRoute(h.routes.get('/dsh-company/api/settings'), { url: '/dsh-company/api/settings' })
+    assert.equal(before.status, 200)
+    assert.equal(before.json.settings.maxRunning, 3)
+    assert.equal(before.json.settings.submitQuota['test-lead'], 8)
+
+    const saved = await callRoute(h.routes.get('/dsh-company/api/settings'), {
+      method: 'POST',
+      body: { maxRunning: 5, submitQuota: { 'test-lead': 3 } },
+    })
+    assert.equal(saved.status, 200)
+    assert.equal(saved.json.settings.maxRunning, 5)
+    assert.equal(saved.json.settings.submitQuota['test-lead'], 3)
+    // 没提供的字段保留默认。
+    assert.equal(saved.json.settings.submitQuota.executor, 2)
+
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    const detail = await callRoute(h.routes.get('/dsh-company/api/role'), {
+      url: `/dsh-company/api/role?sessionId=${agent.id}&roleId=dept-test`,
+    })
+    assert.equal(detail.json.submitQuota, 3, '设置改动应立即反映在职位详情上')
+  })
+})
+
 test('工具层：审计返回跨职位时间线，详情返回可发/可收边', async () => {
   await withWorkspace(async (workspace) => {
     const h = makeHarness()

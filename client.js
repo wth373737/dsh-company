@@ -545,6 +545,156 @@ window.__ModuleLoader__.load({
 
     CompanyControl.displayName = 'CompanyControl'
 
+    const fieldStyle = {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      padding: '4px 0',
+      fontSize: 13,
+    }
+
+    const inputStyle = {
+      width: 96,
+      padding: '3px 6px',
+      borderRadius: 6,
+      border: '1px solid var(--dsh-border, rgba(127,127,127,0.35))',
+      background: 'transparent',
+      color: 'inherit',
+      font: 'inherit',
+      fontSize: 12,
+      textAlign: 'right',
+    }
+
+    function CompanySettings() {
+      const [draft, setDraft] = React.useState(null)
+      const [error, setError] = React.useState('')
+      const [note, setNote] = React.useState('')
+      const [saving, setSaving] = React.useState(false)
+
+      const load = React.useCallback(async () => {
+        try {
+          const res = await fetch('/dsh-company/api/settings', { headers: { accept: 'application/json' } })
+          const data = await res.json()
+          if (data.ok === false) {
+            setError(data.message ?? '读取失败')
+            return
+          }
+          setDraft(data.settings)
+          setError('')
+        } catch (err) {
+          setError(String(err))
+        }
+      }, [])
+
+      React.useEffect(() => {
+        load()
+      }, [load])
+
+      const setPath = (path, value) => {
+        setDraft((current) => {
+          const next = JSON.parse(JSON.stringify(current))
+          const keys = path.split('.')
+          let node = next
+          for (let i = 0; i < keys.length - 1; i += 1) node = node[keys[i]]
+          node[keys[keys.length - 1]] = value
+          return next
+        })
+      }
+
+      const save = async (payload) => {
+        setSaving(true)
+        setNote('')
+        try {
+          const res = await fetch('/dsh-company/api/settings', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload ?? draft),
+          })
+          const data = await res.json()
+          if (data.ok === false) {
+            setNote(data.message ?? '保存失败')
+            return
+          }
+          setDraft(data.settings)
+          setNote('已保存')
+        } catch (err) {
+          setNote(String(err))
+        } finally {
+          setSaving(false)
+        }
+      }
+
+      if (error.length > 0) return h('div', { style: { color: '#d9534f' } }, error)
+      if (draft === null) return h('div', { style: { opacity: 0.6 } }, '读取中…')
+
+      const numberField = (label, path, value, options = {}) =>
+        h(
+          'label',
+          { style: fieldStyle },
+          h('span', null, label),
+          h('input', {
+            type: 'number',
+            value: value === null ? '' : value,
+            onChange: (event) => {
+              const raw = event.target.value
+              if (options.allowEmpty === true && raw === '') {
+                setPath(path, null)
+                return
+              }
+              const parsed = Number(raw)
+              if (Number.isFinite(parsed)) setPath(path, parsed)
+            },
+            style: inputStyle,
+          }),
+        )
+
+      return h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', gap: 4, padding: '4px 0' } },
+        h(
+          'div',
+          { style: { opacity: 0.65, fontSize: 12, marginBottom: 4 } },
+          '改完点保存；越界或类型不对的数值会回落成默认值。',
+        ),
+        numberField('同时运行的会话上限', 'maxRunning', draft.maxRunning),
+        numberField('审计默认条数', 'auditLimit', draft.auditLimit),
+        h('div', { style: { margin: '8px 0 2px', opacity: 0.65, fontSize: 12 } }, '直交配额（留空 = 不限）'),
+        numberField('leader', 'submitQuota.leader', draft.submitQuota.leader, { allowEmpty: true }),
+        numberField('测试部门 leader', 'submitQuota.test-lead', draft.submitQuota['test-lead']),
+        numberField('测试执行者', 'submitQuota.test-executor', draft.submitQuota['test-executor']),
+        numberField('部门 leader', 'submitQuota.dept-lead', draft.submitQuota['dept-lead']),
+        numberField('执行者', 'submitQuota.executor', draft.submitQuota.executor),
+        h('div', { style: { margin: '8px 0 2px', opacity: 0.65, fontSize: 12 } }, '轮换阈值（会话回合数）'),
+        numberField('执行者', 'rotation.executorTurns', draft.rotation.executorTurns),
+        numberField('部门 leader', 'rotation.deptTurns', draft.rotation.deptTurns),
+        numberField('leader', 'rotation.leaderTurns', draft.rotation.leaderTurns),
+        h(
+          'label',
+          { style: fieldStyle },
+          h('span', null, '自动轮换'),
+          h('input', {
+            type: 'checkbox',
+            checked: draft.rotation.auto === true,
+            onChange: (event) => setPath('rotation.auto', event.target.checked),
+          }),
+        ),
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 } },
+          h(
+            'button',
+            { type: 'button', onClick: () => save(), disabled: saving, style: miniBtn },
+            saving ? '保存中…' : '保存',
+          ),
+          h('button', { type: 'button', onClick: () => save({}), disabled: saving, style: miniBtn }, '恢复默认'),
+          note.length > 0 ? h('span', { style: { fontSize: 12, opacity: 0.75 } }, note) : null,
+        ),
+      )
+    }
+
+    CompanySettings.displayName = 'CompanySettings'
+
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -552,6 +702,12 @@ window.__ModuleLoader__.load({
           ctx.slots.register(
             { name: 'conversation.input.right', id: 'company-toggle', order: 10 },
             CompanyControl,
+          ),
+        )
+        ctx.slots.inject('settings.section', () =>
+          ctx.slots.register(
+            { name: 'settings.section', id: 'company', order: 30, label: '编制系统' },
+            CompanySettings,
           ),
         )
       },

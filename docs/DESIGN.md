@@ -207,6 +207,7 @@ status     active | fired
 - 「组织」面板：职位按上下级排成缩进树 + 待批事项（批准/拒绝）；点任一职位看详情——层级、上级、会话、模型/权限钉住、直交配额、**可发/可收的边**、手册与日志尾部。手册可在详情里编辑（走 `POST /dsh-company/api/manual`，不直接落盘）；日志保持只读。
 - 「审计」：跨职位时间线（`GET /dsh-company/api/audit`），按时间倒序展示开/关、到岗、唤醒、提交、归档、手册修改等日志条目；只对 leader 开放。
 - 状态刷新走 SSE（`GET /dsh-company/api/events`），编制目录每写一次推一条；30/60 秒轮询仅作兜底。
+- 可设置项在 DSH 设置页 →「编制系统」（客户端注册 `settings.section`）：并发上限、审计条数、直交配额 5 档、三档轮换阈值与自动轮换开关。存 `$DSH_HOME/dsh-company/settings.json`，读写走 `GET/POST /dsh-company/api/settings`；越界值回落默认。
 - 开启 = 把当前会话登记为该公司 leader、初始化编制目录；关闭 = 解绑、释放子会话，文档与日志全部保留。
 - 开关状态按会话落盘（`$DSH_HOME/dsh-company/activations.json`），刷新页面、重启 Harness 后保持。
 - 关闭状态下，所有 `company_*` 工具一律返回 `not-activated`，模型没有任何"自己开启"的路径。
