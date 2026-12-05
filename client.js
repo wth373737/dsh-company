@@ -613,6 +613,10 @@ window.__ModuleLoader__.load({
       const [error, setError] = React.useState('')
       const [note, setNote] = React.useState('')
       const [saving, setSaving] = React.useState(false)
+      const [companies, setCompanies] = React.useState([])
+      const [sessions, setSessions] = React.useState([])
+      const [company, setCompany] = React.useState('')
+      const [candidate, setCandidate] = React.useState('')
 
       const load = React.useCallback(async () => {
         try {
@@ -632,6 +636,69 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         load()
       }, [load])
+
+      const loadCompanies = React.useCallback(async () => {
+        try {
+          const res = await fetch('/dsh-company/api/companies', { headers: { accept: 'application/json' } })
+          const data = await res.json()
+          const list = data.ok === false ? [] : data.companies ?? []
+          setCompanies(list)
+          setCompany((current) => current || list[0]?.workspace || '')
+        } catch {
+          setCompanies([])
+        }
+      }, [])
+
+      const loadSessions = React.useCallback(async (workspace) => {
+        if (!workspace) {
+          setSessions([])
+          return
+        }
+        try {
+          const res = await fetch(`/dsh-company/api/sessions?workspace=${encodeURIComponent(workspace)}`, {
+            headers: { accept: 'application/json' },
+          })
+          const data = await res.json()
+          setSessions(data.ok === false ? [] : data.sessions ?? [])
+        } catch {
+          setSessions([])
+        }
+      }, [])
+
+      React.useEffect(() => {
+        loadCompanies()
+      }, [loadCompanies])
+
+      React.useEffect(() => {
+        loadSessions(company)
+      }, [company, loadSessions])
+
+      const rotateLeader = async (force) => {
+        if (candidate.length === 0) {
+          setNote('先选一个接手会话')
+          return
+        }
+        setSaving(true)
+        setNote('')
+        try {
+          const res = await fetch('/dsh-company/api/claim-leader', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId: candidate, force: force === true }),
+          })
+          const data = await res.json()
+          if (data.ok === false) {
+            setNote(data.message ?? '更换失败')
+            return
+          }
+          setNote(`已更换，新 leader ${data.leader}`)
+          await loadCompanies()
+        } catch (err) {
+          setNote(String(err))
+        } finally {
+          setSaving(false)
+        }
+      }
 
       const setPath = (path, value) => {
         setDraft((current) => {
@@ -721,6 +788,58 @@ window.__ModuleLoader__.load({
             onChange: (event) => setPath('rotation.auto', event.target.checked),
           }),
         ),
+        h('div', { style: { margin: '12px 0 2px', opacity: 0.65, fontSize: 12 } }, 'leader 轮换（临时更换）'),
+        companies.length === 0
+          ? h('div', { style: { fontSize: 12, opacity: 0.6 } }, '没有已开启的编制')
+          : h(
+              'div',
+              null,
+              h(
+                'div',
+                { style: { fontSize: 12, opacity: 0.75, marginBottom: 4 } },
+                `${companies[0].workspace} · 回合 ${companies[0].turns}/${companies[0].limit}${companies[0].due ? ' · 到期' : ''} · leader ${companies[0].live ? '在线' : '离线'}`,
+              ),
+              h(
+                'label',
+                { style: fieldStyle },
+                h('span', null, '接手会话'),
+                h(
+                  'select',
+                  {
+                    value: candidate,
+                    onChange: (event) => setCandidate(event.target.value),
+                    style: { ...inputStyle, width: 180, textAlign: 'left' },
+                  },
+                  h('option', { value: '' }, '选择…'),
+                  sessions.map((session) => h('option', { key: session.id, value: session.id }, session.id)),
+                ),
+              ),
+              h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 } },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: () => rotateLeader(false),
+                    disabled: saving || candidate.length === 0,
+                    style: miniBtn,
+                  },
+                  '更换 leader',
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: () => rotateLeader(true),
+                    disabled: saving || candidate.length === 0,
+                    style: miniBtn,
+                  },
+                  '强制更换',
+                ),
+                h('span', { style: { fontSize: 12, opacity: 0.7 } }, '需旧 leader 已归档；强制跳过'),
+              ),
+            ),
         h(
           'div',
           { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 } },

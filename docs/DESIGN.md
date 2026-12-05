@@ -208,7 +208,7 @@ status     active | fired
 - 「审计」：跨职位时间线（`GET /dsh-company/api/audit`），按时间倒序展示开/关、到岗、唤醒、提交、归档、手册修改等日志条目；只对 leader 开放。
 - 状态刷新走 SSE（`GET /dsh-company/api/events`），编制目录每写一次推一条；30/60 秒轮询仅作兜底。
 - 可设置项在 DSH 设置页 →「编制系统」（客户端注册 `settings.section`）：并发上限、审计条数、直交配额 5 档、三档轮换阈值与自动轮换开关。存 `$DSH_HOME/dsh-company/settings.json`，读写走 `GET/POST /dsh-company/api/settings`；越界值回落默认。
-- 轮换：回合数由 `agent/status` 的 running→idle 累计（`$DSH_HOME/dsh-company/turns.json`），阈值来自设置；职位详情显示「回合/阈值」，到达后列表标「该轮换」。下属由上级 `company_rotate`，或在「自动轮换」打开时于空闲时刻自动执行（仍需已归档，否则只提示不换）；**leader 只能由用户接任**：在新会话里 `POST /dsh-company/api/claim-leader`，旧 leader 需先归档，否则只能强制；旧会话随即退出编制。
+- 轮换：回合数由 `agent/status` 的 running→idle 累计（`$DSH_HOME/dsh-company/turns.json`），阈值来自设置；职位详情显示「回合/阈值」，到达后列表标「该轮换」。下属由上级 `company_rotate`，或在「自动轮换」打开时于空闲时刻自动执行（仍需已归档，否则只提示不换）。**leader 只能由用户接任**：对话内的「接任」入口**只在 leader 到期时出现**（`/api/state` 的 `claimable` 仅在 `due` 时返回）；临时更换与席位补位一律在设置页「leader 轮换（临时更换）」里选一个同工作区的在线会话完成（`POST /dsh-company/api/claim-leader`，仍受归档门禁，可强制）。旧会话随即退出编制。
 - 开启 = 把当前会话登记为该公司 leader、初始化编制目录；关闭 = 解绑、释放子会话，文档与日志全部保留。
 - 开关状态按会话落盘（`$DSH_HOME/dsh-company/activations.json`），刷新页面、重启 Harness 后保持。
 - 关闭状态下，所有 `company_*` 工具一律返回 `not-activated`，模型没有任何"自己开启"的路径。

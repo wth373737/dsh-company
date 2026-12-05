@@ -342,8 +342,18 @@ test('工具层：新会话接任 leader（先归档或强制），旧会话退�
       url: `/dsh-company/api/state?sessionId=${next.id}`,
     })
     assert.equal(state.json.active, false)
-    assert.equal(state.json.claimable.archived, false)
+    // leader 在线且未到期：对话里不给接任入口。
+    assert.equal(state.json.claimable, undefined)
 
+    // 席位空缺也不在对话里给入口：补位走设置页。
+    delete h.agents[agent.id]
+    const vacant = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${next.id}`,
+    })
+    assert.equal(vacant.json.claimable, undefined, '未到期时对话里不给入口')
+    h.agents[agent.id] = agent
+
+    // 设置页的临时更换不受到期限制，但仍受归档门禁。
     const blocked = await callRoute(h.routes.get('/dsh-company/api/claim-leader'), {
       method: 'POST',
       body: { sessionId: next.id },
