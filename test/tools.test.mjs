@@ -537,3 +537,46 @@ test('工具层：任务创建会唤醒负责人，状态权限与依赖都被�
     assert.equal(detail.json.tasks.length, 3)
   })
 })
+
+test('工具层：待验收任务只能由 leader 会话验收或退回', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    const st = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: st.json.approvals[0].id, decision: 'approve' },
+    })
+
+    await h.tools
+      .get('company_task_create')
+      .execute({ title: '草图', assignee: 'dept-art' }, { agent, signal })
+    const dept = { id: h.started[0].childId, session: { header: { cwd: workspace } } }
+    h.agents[dept.id] = dept
+    await h.tools
+      .get('company_task_update')
+      .execute({ id: 't-1', status: 'review' }, { agent: dept, signal })
+
+    // 非 leader 会话不能验收。
+    const denied = await callRoute(h.routes.get('/dsh-company/api/task-verdict'), {
+      method: 'POST',
+      body: { sessionId: dept.id, id: 't-1', decision: 'done' },
+    })
+    assert.equal(denied.status, 403)
+
+    const done = await callRoute(h.routes.get('/dsh-company/api/task-verdict'), {
+      method: 'POST',
+      body: { sessionId: agent.id, id: 't-1', decision: 'done', note: '通过' },
+    })
+    assert.equal(done.status, 200)
+    assert.equal(done.json.task.status, 'done')
+    assert.equal(done.json.task.history.at(-1).by, 'user')
+  })
+})

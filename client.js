@@ -298,6 +298,24 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const verdict = async (id, decision) => {
+        try {
+          const res = await fetch(`${api}/task-verdict`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, id, decision }),
+          })
+          const data = await res.json()
+          if (data.ok === false) {
+            setTasks((current) => ({ ...current, error: data.message ?? '操作失败' }))
+            return
+          }
+          await openTasks()
+        } catch (error) {
+          setTasks((current) => ({ ...current, error: String(error) }))
+        }
+      }
+
       const detailView = detail
         ? h(
             'div',
@@ -478,6 +496,22 @@ window.__ModuleLoader__.load({
                               ((task.refs ?? []).length > 0 ? ` · 📎${task.refs.length}` : ''),
                             task.lastNote?.note
                               ? h('div', { style: { opacity: 0.55, paddingLeft: 12 } }, `↳ ${task.lastNote.note}`)
+                              : null,
+                            task.status === 'review'
+                              ? h(
+                                  'div',
+                                  { style: { display: 'flex', gap: 6, marginTop: 2 } },
+                                  h(
+                                    'button',
+                                    { type: 'button', onClick: () => verdict(task.id, 'done'), style: miniBtn },
+                                    '验收',
+                                  ),
+                                  h(
+                                    'button',
+                                    { type: 'button', onClick: () => verdict(task.id, 'redo'), style: miniBtn },
+                                    '退回',
+                                  ),
+                                )
                               : null,
                           ),
                         ),
