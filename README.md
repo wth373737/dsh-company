@@ -1,5 +1,7 @@
 # dsh-company — 编制系统
 
+[English](README.en.md) · 简体中文
+
 把多个 DSH 会话组织成一个**有编制、有手册、有日志、有审批门禁**的组织，而不是一堆随意派生的子对话。
 
 - 用户只和 **leader** 对话；
@@ -12,15 +14,26 @@
 - **项目约定**：一份全公司共享的约定（命名、缩进、提交格式……），自动进入每个职位的上岗提示；
 - **用量**：按会话与按职位累计 tokens（职位详情可见），只记事实、不猜价格。
 
+## 环境要求
+
+- DeepSeek Harness **0.2.1-rc.3 及以上**（`0.2.2-rc.*`、`0.3.0-rc.*` 也在范围内）。
+- 任务开分支 / worktree、合并请求这些 git 功能要求工作区本身是 git 仓库；不用它们可以不装 git。
+
 ## 安装
 
-这是一个 DSH 工作区 bundle。在 DSH 里用插件管理器安装目录：
+**从 GitHub 安装（推荐）**
 
-```
-plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
+在 DSH 里打开 **插件 → + 添加插件**，填：
+
+```text
+github:wth373737/dsh-company
 ```
 
-或直接把它加到某个 profile 的依赖里（`link:<path>` / `file:<path>`），再由 `cordis.patch.yml` 插入一行：
+装完**重启一次** DSH —— 宿主半边与客户端面板都在启动时装配。
+
+**从本地目录安装（开发用）**
+
+把本包加到某个 profile 的依赖里（`link:<path>` / `file:<path>`），bundle 自带的 `cordis.patch.yml` 会插入一行：
 
 ```yaml
 - insert:
@@ -29,7 +42,9 @@ plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
       config: {}
 ```
 
-> 注意：本包**零外部依赖**。它不 import 任何 `@deepseek-ai/*` 包——以 `link:` 方式安装的工作区插件解析不到 Harness 自带的包，所以工具声明器（`defineTool`）在 `lib/core/tool.js` 里自带了一份。
+也可以在 DSH 里用 `plugin_manager` 的 `install_bundle` 指向本目录。
+
+> 本包**零运行时依赖**：它不 import 任何 `@deepseek-ai/*` 包——以 `link:` 安装的工作区插件解析不到 Harness 自带的包，所以工具声明器（`defineTool`）在 `lib/core/tool.js` 里自带了一份。`package.json` 里的 `@deepseek-ai/dsh` 只是 peer 声明，标明兼容的宿主版本。
 
 可选配置：`maxRunning`（同时在跑的编制会话上限，默认 3）。
 
