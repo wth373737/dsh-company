@@ -115,6 +115,7 @@ window.__ModuleLoader__.load({
       const [audit, setAudit] = React.useState(null)
       const [claimable, setClaimable] = React.useState(null)
       const [tasks, setTasks] = React.useState(null)
+      const [merges, setMerges] = React.useState([])
       const [showDone, setShowDone] = React.useState(false)
       const [redo, setRedo] = React.useState(null)
       const [forceHint, setForceHint] = React.useState(false)
@@ -294,6 +295,15 @@ window.__ModuleLoader__.load({
           })
           const data = await res.json()
           setTasks(data.ok === false ? { error: data.message ?? '读取失败' } : { items: data.tasks ?? [] })
+          try {
+            const mres = await fetch(`${api}/merges?sessionId=${encodeURIComponent(sessionId)}`, {
+              headers: { accept: 'application/json' },
+            })
+            const mdata = await mres.json()
+            setMerges(mdata.ok === false ? [] : mdata.merges ?? [])
+          } catch {
+            setMerges([])
+          }
         } catch (error) {
           setTasks({ error: String(error) })
         }
@@ -305,6 +315,24 @@ window.__ModuleLoader__.load({
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ sessionId, id, decision, note: note ?? '' }),
+          })
+          const data = await res.json()
+          if (data.ok === false) {
+            setTasks((current) => ({ ...current, error: data.message ?? '操作失败' }))
+            return
+          }
+          await openTasks()
+        } catch (error) {
+          setTasks((current) => ({ ...current, error: String(error) }))
+        }
+      }
+
+      const mergeVerdict = async (id, decision) => {
+        try {
+          const res = await fetch(`${api}/merge-verdict`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, id, decision }),
           })
           const data = await res.json()
           if (data.ok === false) {
@@ -456,6 +484,42 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', onClick: () => setTasks(null), style: miniBtn }, '← 关闭'),
               h('span', { style: { opacity: 0.85 } }, `任务 ${(tasks.items ?? []).length}`),
             ),
+            merges.length > 0
+              ? h(
+                  'div',
+                  { style: { marginBottom: 6 } },
+                  h('div', { style: { fontSize: 11, opacity: 0.7 } }, `待合并 ${merges.length}`),
+                  merges.map((merge) =>
+                    h(
+                      'div',
+                      {
+                        key: merge.id,
+                        style: { padding: '3px 0', borderTop: '1px solid rgba(127,127,127,0.15)' },
+                      },
+                      h(
+                        'div',
+                        { style: { fontSize: 11 } },
+                        `${merge.id} · ${merge.from} → ${merge.into}` +
+                          (merge.status === 'blocked' ? `（${merge.step ?? 'merge'} 失败，可重试）` : ''),
+                      ),
+                      h(
+                        'div',
+                        { style: { display: 'flex', gap: 6, marginTop: 2 } },
+                        h(
+                          'button',
+                          { type: 'button', onClick: () => mergeVerdict(merge.id, 'merge'), style: miniBtn },
+                          '合入',
+                        ),
+                        h(
+                          'button',
+                          { type: 'button', onClick: () => mergeVerdict(merge.id, 'reject'), style: miniBtn },
+                          '驳回',
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : null,
             tasks.loading
               ? h('div', { style: { opacity: 0.6 } }, '读取中…')
               : tasks.error
@@ -930,6 +994,19 @@ window.__ModuleLoader__.load({
           }),
         )
 
+      const textField = (label, path, options = {}) =>
+        h(
+          'label',
+          { style: fieldStyle },
+          h('span', null, label),
+          h('input', {
+            type: 'text',
+            value: path.split('.').reduce((node, key) => (node ? node[key] : ''), draft) ?? '',
+            onChange: (event) => setPath(path, event.target.value),
+            style: { ...inputStyle, width: options.wide ? 220 : 180, textAlign: 'left' },
+          }),
+        )
+
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', gap: 4, padding: '4px 0' } },
@@ -958,6 +1035,36 @@ window.__ModuleLoader__.load({
             type: 'checkbox',
             checked: draft.rotation.auto === true,
             onChange: (event) => setPath('rotation.auto', event.target.checked),
+          }),
+        ),
+        h('div', { style: { margin: '8px 0 2px', opacity: 0.65, fontSize: 12 } }, '版本协作（git）'),
+        textField('基线分支', 'git.baseBranch'),
+        textField('worktree 目录', 'git.worktreeDir'),
+        textField('分支前缀', 'git.branchPrefix'),
+        textField('验证命令（可空）', 'git.verifyCommand', { wide: true }),
+        h(
+          'label',
+          { style: fieldStyle },
+          h('span', null, '合并执行'),
+          h(
+            'select',
+            {
+              value: draft.git.mergeExecutor,
+              onChange: (event) => setPath('git.mergeExecutor', event.target.value),
+              style: { ...inputStyle, width: 120, textAlign: 'left' },
+            },
+            h('option', { value: 'plugin' }, 'plugin'),
+            h('option', { value: 'session' }, 'session'),
+          ),
+        ),
+        h(
+          'label',
+          { style: fieldStyle },
+          h('span', null, '合入需你批准'),
+          h('input', {
+            type: 'checkbox',
+            checked: draft.git.requireUserApproval !== false,
+            onChange: (event) => setPath('git.requireUserApproval', event.target.checked),
           }),
         ),
         h('div', { style: { margin: '12px 0 2px', opacity: 0.65, fontSize: 12 } }, 'leader 轮换（临时更换）'),
