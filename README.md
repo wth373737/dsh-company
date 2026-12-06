@@ -8,7 +8,9 @@
 - 职位默认**静默**：不创建会话、不消耗配额，收到任务时才唤醒；
 - 跨职位沟通写成**只追加的关系文档**（每个方向一个文件，带哈希链），角色只能读写给自己的那一份；
 - **任务**独立于消息：状态、负责人、依赖、产物引用、验收；
-- **版本协作**：任务开分支与 worktree，合并请求经测试结论与你的批准后，由插件执行 `git merge`。
+- **版本协作**：任务开分支与 worktree，合并请求经测试结论与你的批准后，由插件执行 `git merge`；
+- **项目约定**：一份全公司共享的约定（命名、缩进、提交格式……），自动进入每个职位的上岗提示；
+- **用量**：按会话与按职位累计 tokens（职位详情可见），只记事实、不猜价格。
 
 ## 安装
 
@@ -79,6 +81,7 @@ plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
 | `company_read` | 读自己的入箱（可按 seq 游标） |
 | `company_send` | 向允许的边追加一条并唤醒对方 |
 | `company_broadcast` | 一条消息发给多个允许的下属：各写自己的边，各自唤醒 |
+| `company_conventions` | 读 / 写项目级约定（写仅 leader）；约定会进入每个职位的上岗提示 |
 | `company_submit` / `company_read_layer` | 写 / 读不可变的 layer 包 |
 | `company_archive` | 往自己日志追加归档块（轮换前置） |
 | `company_hire` / `company_fire` | 登记 / 撤销职位（都只登记待批） |
@@ -105,6 +108,7 @@ plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
   queue.json                     待投队列（并发上限打满时）
   tasks.json                     任务账本（状态、依赖、产物引用、分支）
   merges.json                    合并请求（测试结论、冲突记录）
+  CONVENTIONS.md                 项目级约定（全公司一致，进上岗提示）
 ```
 
 git 相关的目录在**仓库根**，不在 `.company` 里：`.worktrees/<branch>` 是各任务的工作树（默认位置，可配）。
@@ -144,6 +148,7 @@ node test/settings.test.mjs
 node test/turns.test.mjs
 node test/tasks.test.mjs
 node test/git.test.mjs
+node test/usage.test.mjs
 ```
 
 测试全部是纯 Node（`node:test`），不需要 Harness 在跑。投递路径用假 ctx 覆盖了惰性唤醒、父子/兄弟/跨分支载体、并发上限与钉住。

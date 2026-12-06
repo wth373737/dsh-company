@@ -707,3 +707,41 @@ test('工具层：广播给多个下属，各写自己的边并各自唤醒', as
     assert.equal(narrowed.code, 'edge-denied')
   })
 })
+
+test('工具层：项目约定写入后进入新上岗职位的提示，非 leader 不能改', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    const st = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: st.json.approvals[0].id, decision: 'approve' },
+    })
+
+    const set = await h.tools
+      .get('company_conventions')
+      .execute({ body: '统一 2 空格缩进；提交信息用中文。' }, { agent, signal })
+    assert.equal(set.ok, true)
+
+    await h.tools.get('company_send').execute({ to: 'dept-art', body: '开始' }, { agent, signal })
+    const prompt = h.started[0].request.prompt[0].text
+    assert.ok(prompt.includes('统一 2 空格缩进'), '约定应进入上岗提示')
+    assert.ok(prompt.includes('项目约定（全公司一致'), '应带小节标题')
+
+    const dept = { id: h.started[0].childId, session: { header: { cwd: workspace } } }
+    h.agents[dept.id] = dept
+    const denied = await h.tools.get('company_conventions').execute({ body: 'x' }, { agent: dept, signal })
+    assert.equal(denied.ok, false)
+    assert.equal(denied.code, 'forbidden')
+
+    const read = await h.tools.get('company_conventions').execute({}, { agent: dept, signal })
+    assert.equal(read.conventions.includes('统一 2 空格缩进'), true)
+  })
+})
