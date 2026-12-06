@@ -115,6 +115,7 @@ window.__ModuleLoader__.load({
       const [audit, setAudit] = React.useState(null)
       const [claimable, setClaimable] = React.useState(null)
       const [tasks, setTasks] = React.useState(null)
+      const [showDone, setShowDone] = React.useState(false)
       const [forceHint, setForceHint] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [open, setOpen] = React.useState(false)
@@ -445,6 +446,19 @@ window.__ModuleLoader__.load({
                   : ['blocked', 'review', 'doing', 'todo', 'done'].map((status) => {
                       const group = (tasks.items ?? []).filter((task) => task.status === status)
                       if (group.length === 0) return null
+                      // 完成组默认收起：否则跑一周之后面板全是被完成的任务占满。
+                      if (status === 'done' && !showDone) {
+                        return h(
+                          'button',
+                          {
+                            key: status,
+                            type: 'button',
+                            onClick: () => setShowDone(true),
+                            style: { ...miniBtn, marginTop: 6 },
+                          },
+                          `完成 ${group.length}（展开）`,
+                        )
+                      }
                       return h(
                         'div',
                         { key: status },
@@ -460,7 +474,11 @@ window.__ModuleLoader__.load({
                             `${task.id} · ${task.assigneeName} · ${task.title}` +
                               (task.deps.length > 0
                                 ? ` · 等 ${task.deps.map((dep) => `${dep.id}(${dep.status})`).join(', ')}`
-                                : ''),
+                                : '') +
+                              ((task.refs ?? []).length > 0 ? ` · 📎${task.refs.length}` : ''),
+                            task.lastNote?.note
+                              ? h('div', { style: { opacity: 0.55, paddingLeft: 12 } }, `↳ ${task.lastNote.note}`)
+                              : null,
                           ),
                         ),
                       )

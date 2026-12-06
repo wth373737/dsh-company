@@ -81,3 +81,33 @@ test('更新：写入历史，计数与过滤可用', () => {
   assert.equal(tasksFor(updated.ledger, 'dept-exec', 'doing').length, 1)
   assert.equal(tasksFor(updated.ledger, 'dept-exec', 'done').length, 0)
 })
+
+test('产物引用：追加而不是替换，未知种类降级，空目标丢弃', () => {
+  const one = createTask(
+    undefined,
+    { title: 'A', assignee: 'dept-exec', creator: 'leader' },
+    at,
+  )
+  assert.deepEqual(one.task.refs, [])
+
+  const withRefs = applyTaskUpdate(
+    one.ledger,
+    't-1',
+    { note: '实现完成', refs: [{ kind: 'commit', target: 'abc123' }, { kind: 'nonsense', target: 'x.png' }, { target: '  ' }] },
+    'dept-exec',
+    at,
+  )
+  assert.equal(withRefs.task.refs.length, 2)
+  assert.equal(withRefs.task.refs[0].kind, 'commit')
+  assert.equal(withRefs.task.refs[1].kind, 'file', '未知种类降级为 file')
+
+  const again = applyTaskUpdate(
+    withRefs.ledger,
+    't-1',
+    { refs: [{ kind: 'image', target: 'shot.png', note: '运行截图' }] },
+    'dept-exec',
+    at,
+  )
+  assert.equal(again.task.refs.length, 3, '追加而不是替换')
+  assert.equal(again.task.refs[2].note, '运行截图')
+})
