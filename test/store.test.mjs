@@ -25,6 +25,15 @@ async function withStore(fn) {
   }
 }
 
+test('工作区与元数据目录分离：dir 是 .company，workspace 是工程根', async () => {
+  await withStore(async (store, dir) => {
+    assert.equal(store.dir, path.join(dir, '.company'))
+    assert.equal(store.workspace, dir)
+    // git 操作必须拿 workspace，不能拿 dir——这正是 e2e 暴露的 bug。
+    assert.notEqual(store.workspace, store.dir)
+  })
+})
+
 test('默认编制是最小合法形态：leader + 执行部 + 测试部，执行者为 0', async () => {
   await withStore(async (store) => {
     const roster = await store.init()
