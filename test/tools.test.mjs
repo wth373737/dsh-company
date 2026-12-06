@@ -731,15 +731,34 @@ test('工具层：项目约定写入后进入新上岗职位的提示，非 lead
       body: { sessionId: agent.id, approvalId: st.json.approvals[0].id, decision: 'approve' },
     })
 
-    const set = await h.tools
+    const draft = await h.tools
       .get('team_conventions')
       .execute({ body: '统一 2 空格缩进；提交信息用中文。' }, { agent, signal })
-    assert.equal(set.ok, true)
+    assert.equal(draft.ok, true)
+    assert.ok(draft.pending?.id, '写入应变成待确认草稿')
+
+    // 确认前不生效：读接口里 conventions 仍是空。
+    const before = await callRoute(h.routes.get('/dsh-engineering-team/api/rules'), {
+      url: `/dsh-engineering-team/api/rules?sessionId=${agent.id}`,
+    })
+    assert.equal(before.json.conventions, '')
+    assert.equal(before.json.pending.length, 1)
+
+    const approved = await callRoute(h.routes.get('/dsh-engineering-team/api/rules-verdict'), {
+      method: 'POST',
+      body: { sessionId: agent.id, id: draft.pending.id, decision: 'approve' },
+    })
+    assert.equal(approved.json.ok, true)
+
+    const applied = await callRoute(h.routes.get('/dsh-engineering-team/api/rules'), {
+      url: `/dsh-engineering-team/api/rules?sessionId=${agent.id}`,
+    })
+    assert.ok(applied.json.conventions.includes('统一 2 空格缩进'))
 
     await h.tools.get('team_send').execute({ to: 'dept-art', body: '开始' }, { agent, signal })
     const prompt = h.started[0].request.prompt[0].text
     assert.ok(prompt.includes('统一 2 空格缩进'), '约定应进入上岗提示')
-    assert.ok(prompt.includes('项目约定（全公司一致'), '应带小节标题')
+    assert.ok(prompt.includes('项目约定（全公司）'), '应带小节标题')
 
     const dept = { id: h.started[0].childId, session: { header: { cwd: workspace } } }
     h.agents[dept.id] = dept

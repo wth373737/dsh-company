@@ -114,6 +114,7 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = React.useState('')
       const [audit, setAudit] = React.useState(null)
       const [claimable, setClaimable] = React.useState(null)
+      const [rules, setRules] = React.useState(null)
       const [reports, setReports] = React.useState(null)
       const [tasks, setTasks] = React.useState(null)
       const [merges, setMerges] = React.useState([])
@@ -357,6 +358,71 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const openRules = async (target) => {
+        setDetail(null)
+        setAudit(null)
+        setTasks(null)
+        setReports(null)
+        setRules((current) => ({ ...(current ?? {}), loading: true }))
+        try {
+          const res = await fetch(`${api}/rules?sessionId=${encodeURIComponent(sessionId)}`, {
+            headers: { accept: 'application/json' },
+          })
+          const data = await res.json()
+          if (data.ok === false) {
+            setRules({ error: data.message ?? '读取失败' })
+            return
+          }
+          const pick = target ?? rules?.edit?.target ?? 'project'
+          const text = pick === 'project' ? data.conventions ?? '' : data.rules?.[pick] ?? ''
+          setRules({ ...data, edit: { target: pick, text } })
+        } catch (error) {
+          setRules({ error: String(error) })
+        }
+      }
+
+      const saveRules = async () => {
+        const edit = rules?.edit
+        if (!edit) return
+        setBusy(true)
+        try {
+          const res = await fetch(`${api}/rules?sessionId=${encodeURIComponent(sessionId)}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, target: edit.target, text: edit.text }),
+          })
+          const data = await res.json()
+          if (data.ok === false) {
+            setRules((current) => ({ ...current, note: data.message ?? '保存失败' }))
+            return
+          }
+          await openRules(edit.target)
+          setRules((current) => ({ ...current, note: '已保存（立即生效，下一个上岗的职位就会看到）' }))
+        } catch (error) {
+          setRules((current) => ({ ...current, note: String(error) }))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const rulesVerdict = async (id, decision) => {
+        try {
+          const res = await fetch(`${api}/rules-verdict`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId, id, decision }),
+          })
+          const data = await res.json()
+          if (data.ok === false) {
+            setRules((current) => ({ ...current, error: data.message ?? '操作失败' }))
+            return
+          }
+          await openRules()
+        } catch (error) {
+          setRules((current) => ({ ...current, error: String(error) }))
+        }
+      }
+
       const verdict = async (id, decision, note) => {
         try {
           const res = await fetch(`${api}/task-verdict`, {
@@ -551,6 +617,138 @@ window.__ModuleLoader__.load({
         : null
 
       const TASK_LABELS = { blocked: '阻塞', review: '待验收', doing: '进行中', todo: '待办', done: '完成' }
+
+      const rulesView = rules
+        ? h(
+            'div',
+            { style: { marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid rgba(127,127,127,0.25)' } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 } },
+              h('button', { type: 'button', onClick: () => setRules(null), style: miniBtn }, '← 返回'),
+              h('span', { style: { opacity: 0.85 } }, '规范'),
+            ),
+            rules.loading
+              ? h('div', { style: { opacity: 0.6 } }, '读取中…')
+              : rules.error
+                ? h('div', { style: { color: '#d9534f' } }, rules.error)
+                : h(
+                    'div',
+                    null,
+                    h('div', { style: { fontSize: 11, opacity: 0.6, marginBottom: 3 } }, '编辑目标'),
+                    h(
+                      'div',
+                      { style: { display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 4 } },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          style: miniBtn,
+                          onClick: () =>
+                            setRules((current) => ({
+                              ...current,
+                              edit: { target: 'project', text: current.conventions ?? '' },
+                            })),
+                        },
+                        '项目约定',
+                      ),
+                      (rules.roles ?? [])
+                        .filter((role) => role.layer >= 2)
+                        .map((role) =>
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              key: role.id,
+                              style: miniBtn,
+                              onClick: () =>
+                                setRules((current) => ({
+                                  ...current,
+                                  edit: { target: role.id, text: current.rules?.[role.id] ?? '' },
+                                })),
+                            },
+                            role.name,
+                          ),
+                        ),
+                    ),
+                    h(
+                      'div',
+                      { style: { fontSize: 11, opacity: 0.6, marginBottom: 2 } },
+                      `当前：${rules.edit?.target === 'project' ? '项目约定（全公司）' : `${rules.edit?.target} 及其下属`}`,
+                    ),
+                    h('textarea', {
+                      value: rules.edit?.text ?? '',
+                      rows: 5,
+                      onChange: (event) =>
+                        setRules((current) => ({ ...current, edit: { ...current.edit, text: event.target.value } })),
+                      style: {
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        fontSize: 11,
+                        fontFamily: 'inherit',
+                        background: 'rgba(127,127,127,0.08)',
+                        color: 'inherit',
+                        border: '1px solid rgba(127,127,127,0.3)',
+                        borderRadius: 4,
+                        padding: 6,
+                      },
+                    }),
+                    h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 } },
+                      h(
+                        'button',
+                        { type: 'button', style: miniBtn, onClick: saveRules, disabled: busy },
+                        '保存（立即生效）',
+                      ),
+                      rules.note ? h('span', { style: { fontSize: 11, opacity: 0.7 } }, rules.note) : null,
+                    ),
+                    (rules.pending ?? []).length > 0
+                      ? h(
+                          'div',
+                          {
+                            style: {
+                              marginTop: 8,
+                              borderTop: '1px solid rgba(127,127,127,0.25)',
+                              paddingTop: 6,
+                            },
+                          },
+                          h('div', { style: { fontSize: 11, opacity: 0.7 } }, `待你确认（${rules.pending.length}）`),
+                          (rules.pending ?? []).map((item) =>
+                            h(
+                              'div',
+                              { key: item.id, style: { fontSize: 11, padding: '4px 0' } },
+                              h(
+                                'div',
+                                { style: { opacity: 0.75 } },
+                                `${item.id} · ${item.target === 'project' ? '项目约定' : item.target} · by ${item.requestedBy}`,
+                              ),
+                              h('pre', { style: { ...preStyle, maxHeight: 120 } }, item.body ?? ''),
+                              h(
+                                'div',
+                                { style: { display: 'flex', gap: 6 } },
+                                h(
+                                  'button',
+                                  { type: 'button', style: miniBtn, onClick: () => rulesVerdict(item.id, 'approve') },
+                                  '确认',
+                                ),
+                                h(
+                                  'button',
+                                  { type: 'button', style: miniBtn, onClick: () => rulesVerdict(item.id, 'reject') },
+                                  '丢弃',
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : h(
+                          'div',
+                          { style: { fontSize: 11, opacity: 0.55, marginTop: 6 } },
+                          '没有待确认草稿；leader 用 team_rules 提交后会出现在这里。',
+                        ),
+                  ),
+          )
+        : null
 
       const reportsView = reports
         ? h(
@@ -796,7 +994,7 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { style: panelStyle },
-              reports ? reportsView : tasks ? tasksView : audit ? auditView : detail ? detailView : null,
+              rules ? rulesView : reports ? reportsView : tasks ? tasksView : audit ? auditView : detail ? detailView : null,
               h(
                 'div',
                 { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, opacity: 0.85 } },
@@ -808,6 +1006,7 @@ window.__ModuleLoader__.load({
                   h('button', { type: 'button', onClick: openAudit, style: miniBtn }, '审计'),
                   h('button', { type: 'button', onClick: openTasks, style: miniBtn }, '任务'),
                   h('button', { type: 'button', onClick: openReports, style: miniBtn }, '报告'),
+                  h('button', { type: 'button', onClick: () => openRules(), style: miniBtn }, '规范'),
                   merges.length > 0
                     ? h(
                         'button',

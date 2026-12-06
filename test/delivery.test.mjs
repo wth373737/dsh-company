@@ -40,6 +40,9 @@ function fakeStore({ manual = '', logTail = '' } = {}) {
     async readConventions() {
       return '统一 2 空格缩进'
     },
+    async readRoleRules() {
+      return ''
+    },
     async bindSession(role, session) {
       calls.push(['bind', role, session])
     },
