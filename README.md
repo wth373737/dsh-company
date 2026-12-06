@@ -174,7 +174,7 @@ git push
 - `.worktrees` / `.company` 是否被忽略只做警告，不替你改 `.gitignore`。
 - 合并重试时若 `merge/m-*` 分支残留，`worktree add -b` 会失败（需手工清理）。
 - `feat/*` 的 worktree 在合入后不自动清理（负责人可能还在用）。
-- `verifyCommand` 尚未接入：测试结论目前由测试部门（或 leader）记录，不是插件跑的。
+- 配置了 `verifyCommand` 时，它在合并前的临时 worktree 里执行：退出码非 0 会挡下合并并记 `step: verify`；留空则由测试部门给结论。
 - worktree 隔离是协作性的：会话 cwd 切过去了，但 shell 仍能 `cd` 回主树。
 
 ## 许可

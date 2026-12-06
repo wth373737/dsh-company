@@ -237,7 +237,6 @@ status     active | fired
 
 ## 11. 待定
 
-- `git.verifyCommand` 的接入方式（谁触发、输出如何变成结论）。
 - `feat/*` 的 worktree 在合入后如何清理（负责人可能仍在用）。
 - `merge/m-*` 分支残留时的重试与清理。
 - 阶段报告的呈现形态（聊天内卡片 vs 独立页面）。
