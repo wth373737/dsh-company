@@ -134,6 +134,19 @@ window.__ModuleLoader__.load({
           setRoles(Array.isArray(data.roles) ? data.roles : [])
           setApprovals(Array.isArray(data.approvals) ? data.approvals : [])
           setClaimable(data.claimable ?? null)
+          if (data.active === true) {
+            try {
+              const mres = await fetch(`${api}/merges?sessionId=${encodeURIComponent(sessionId)}`, {
+                headers: { accept: 'application/json' },
+              })
+              const mdata = await mres.json()
+              setMerges(mdata.ok === false ? [] : mdata.merges ?? [])
+            } catch {
+              setMerges([])
+            }
+          } else {
+            setMerges([])
+          }
         } catch {
           // 宿主未就绪时保持关闭态，不打断输入。
         }
@@ -684,6 +697,21 @@ window.__ModuleLoader__.load({
                   h('span', { style: { opacity: 0.75 } }, `${roles.length} 个职位`),
                   h('button', { type: 'button', onClick: openAudit, style: miniBtn }, '审计'),
                   h('button', { type: 'button', onClick: openTasks, style: miniBtn }, '任务'),
+                  merges.length > 0
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          onClick: openTasks,
+                          style: {
+                            ...miniBtn,
+                            borderColor: 'rgba(217,154,43,0.65)',
+                            background: 'rgba(217,154,43,0.14)',
+                          },
+                        },
+                        `合并 ${merges.length}`,
+                      )
+                    : null,
                 ),
               ),
               approvals.length > 0
