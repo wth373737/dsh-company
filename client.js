@@ -114,6 +114,7 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = React.useState('')
       const [audit, setAudit] = React.useState(null)
       const [claimable, setClaimable] = React.useState(null)
+      const [tasks, setTasks] = React.useState(null)
       const [forceHint, setForceHint] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [open, setOpen] = React.useState(false)
@@ -281,6 +282,21 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const openTasks = async () => {
+        setDetail(null)
+        setAudit(null)
+        setTasks({ loading: true })
+        try {
+          const res = await fetch(`${api}/tasks?sessionId=${encodeURIComponent(sessionId)}`, {
+            headers: { accept: 'application/json' },
+          })
+          const data = await res.json()
+          setTasks(data.ok === false ? { error: data.message ?? '读取失败' } : { items: data.tasks ?? [] })
+        } catch (error) {
+          setTasks({ error: String(error) })
+        }
+      }
+
       const detailView = detail
         ? h(
             'div',
@@ -408,6 +424,50 @@ window.__ModuleLoader__.load({
           )
         : null
 
+      const TASK_LABELS = { blocked: '阻塞', review: '待验收', doing: '进行中', todo: '待办', done: '完成' }
+
+      const tasksView = tasks
+        ? h(
+            'div',
+            { style: { marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid rgba(127,127,127,0.25)' } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 } },
+              h('button', { type: 'button', onClick: () => setTasks(null), style: miniBtn }, '← 关闭'),
+              h('span', { style: { opacity: 0.85 } }, `任务 ${(tasks.items ?? []).length}`),
+            ),
+            tasks.loading
+              ? h('div', { style: { opacity: 0.6 } }, '读取中…')
+              : tasks.error
+                ? h('div', { style: { color: '#d9534f' } }, tasks.error)
+                : (tasks.items ?? []).length === 0
+                  ? h('div', { style: { opacity: 0.6 } }, '还没有任务')
+                  : ['blocked', 'review', 'doing', 'todo', 'done'].map((status) => {
+                      const group = (tasks.items ?? []).filter((task) => task.status === status)
+                      if (group.length === 0) return null
+                      return h(
+                        'div',
+                        { key: status },
+                        h(
+                          'div',
+                          { style: { fontSize: 11, opacity: 0.6, marginTop: 6 } },
+                          `${TASK_LABELS[status]} ${group.length}`,
+                        ),
+                        group.map((task) =>
+                          h(
+                            'div',
+                            { key: task.id, style: { fontSize: 11, padding: '2px 0' } },
+                            `${task.id} · ${task.assigneeName} · ${task.title}` +
+                              (task.deps.length > 0
+                                ? ` · 等 ${task.deps.map((dep) => `${dep.id}(${dep.status})`).join(', ')}`
+                                : ''),
+                          ),
+                        ),
+                      )
+                    }),
+          )
+        : null
+
       // 按上下级把平铺列表排成树：深度只影响缩进，行本身仍可点开详情。
       const ordered = (() => {
         const byParent = new Map()
@@ -437,7 +497,7 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { style: panelStyle },
-              audit ? auditView : detail ? detailView : null,
+              tasks ? tasksView : audit ? auditView : detail ? detailView : null,
               h(
                 'div',
                 { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, opacity: 0.85 } },
@@ -447,6 +507,7 @@ window.__ModuleLoader__.load({
                   { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
                   h('span', { style: { opacity: 0.75 } }, `${roles.length} 个职位`),
                   h('button', { type: 'button', onClick: openAudit, style: miniBtn }, '审计'),
+                  h('button', { type: 'button', onClick: openTasks, style: miniBtn }, '任务'),
                 ),
               ),
               approvals.length > 0
@@ -518,6 +579,17 @@ window.__ModuleLoader__.load({
                         { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' } },
                         role.name,
                       ),
+                      (() => {
+                        const counts = role.tasks ?? {}
+                        const parts = [
+                          counts.doing ? `做${counts.doing}` : null,
+                          counts.blocked ? `卡${counts.blocked}` : null,
+                          counts.review ? `验${counts.review}` : null,
+                        ].filter(Boolean)
+                        return parts.length > 0
+                          ? h('span', { style: { fontSize: 11, opacity: 0.55 } }, parts.join(' · '))
+                          : null
+                      })(),
                       h(
                         'span',
                         { style: { opacity: 0.6, fontSize: 11 } },
