@@ -1,4 +1,4 @@
-# dsh-company
+# dsh-engineering-team
 
 **English** | [简体中文](README.md)
 
@@ -24,7 +24,7 @@ Organizes several DSH sessions into an organization with positions, manuals and 
 **From GitHub (recommended)** — in DSH open **Plugins → + Add plugin** and enter:
 
 ```text
-github:wth373737/dsh-company
+github:wth373737/dsh-engineering-team
 ```
 
 then **restart DSH once**; the host half and the client panel are both assembled at startup.
@@ -42,7 +42,7 @@ A pill appears on the tool row; click it to make this session the leader, then o
 - positions as an indented tree, each with a readable manual, the tail of its log, pinned model and permission, its own submit quota, and the edges it may send to and receive from;
 - pending approvals (new/removed departments and executors);
 - an audit timeline across positions (open/close/arrive/wake/submit/archive/manual edits);
-- rotation: a position shows turns / threshold and is flagged when due; a superior rotates a subordinate with `company_rotate`, or automatic rotation runs it when idle. Only you can take over the leader;
+- rotation: a position shows turns / threshold and is flagged when due; a superior rotates a subordinate with `team_rotate`, or automatic rotation runs it when idle. Only you can take over the leader;
 - tasks grouped by state (blocked / awaiting acceptance / in progress / todo / done), with branch, dependencies and artefacts; acceptance or return-with-reason;
 - reports, and a merge queue where a merge needs a passing test verdict and your click; conflicts stay in a merge worktree.
 
@@ -50,19 +50,19 @@ Settings live under **Settings → 编制系统**: concurrent-session cap, audit
 
 ## Tools
 
-All positions: `company_status`, `company_read`, `company_send`, `company_broadcast`, `company_conventions`, `company_submit`, `company_read_layer`, `company_archive`, `company_hire`, `company_fire`, `company_release`, `company_rotate`, `company_handover`, `company_task_create`, `company_task_update`, `company_task_list`, `company_task_start`, `company_task_commit`, `company_merge_request`, `company_merge_verify`, `company_merge_resolve`.
+All positions: `team_status`, `team_read`, `team_send`, `team_broadcast`, `team_conventions`, `team_submit`, `team_read_layer`, `team_archive`, `team_hire`, `team_fire`, `team_release`, `team_rotate`, `team_handover`, `team_task_create`, `team_task_update`, `team_task_list`, `team_task_start`, `team_task_commit`, `team_merge_request`, `team_merge_verify`, `team_merge_resolve`.
 
-Leader only: `company_approve`, `company_report`, `company_open`.
+Leader only: `team_approve`, `team_report`, `team_open`.
 
 ## Mechanical guarantees vs prompt-only
 
-Enforced in code: one live session per position; append-only documents; write-once layer packages; edge direction; archive before rotation; hire/fire approval; an approval creates a position but not a session; the company directory is written only through the `company_*` tools; read isolation (`read`/`glob`/`grep` judged by path, shell access to the directory refused).
+Enforced in code: one live session per position; append-only documents; write-once layer packages; edge direction; archive before rotation; hire/fire approval; an approval creates a position but not a session; the company directory is written only through the `team_*` tools; read isolation (`read`/`glob`/`grep` judged by path, shell access to the directory refused).
 
 Prompt-only: whether an archive is complete and whether a summary is faithful. The UI labels the two classes separately.
 
 ## Direct-submit quota
 
-`company_submit` counts against the current session and resets on rotation: leader unlimited, test-department lead 8, test executor 6, department lead 4, executor 2.
+`team_submit` counts against the current session and resets on rotation: leader unlimited, test-department lead 8, test executor 6, department lead 4, executor 2.
 
 ## Development
 
@@ -92,9 +92,9 @@ All tests are plain `node:test` and do not need a running harness. The delivery 
 - SSE is a process-wide broadcast shared by every company; the client re-fetches on the event, so data does not cross.
 - The worktree directory and the company data directory are only warned about, never added to your ignore file for you.
 - Worktree isolation is cooperative: the session cwd is moved and a narrow guard blocks `git commit/merge/push` at the repository root, but a shell can still go back to the main tree or use relative paths. Real per-directory isolation needs per-session file scopes in the host.
-- Conventions are injected only at onboarding (first wake or rotation); a session already running must re-read them or call `company_conventions`.
+- Conventions are injected only at onboarding (first wake or rotation); a session already running must re-read them or call `team_conventions`.
 - Usage is flushed when a session goes idle: a crash or a never-idle session loses that slice, and only events after this version are counted.
-- Relation documents have hard limits — 64 KiB per entry, 1 MiB per file; anything larger is refused and pointed at `company_submit` layer packages.
+- Relation documents have hard limits — 64 KiB per entry, 1 MiB per file; anything larger is refused and pointed at `team_submit` layer packages.
 
 ## License
 

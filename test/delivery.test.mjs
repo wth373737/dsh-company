@@ -28,7 +28,7 @@ function fakeStore({ manual = '', logTail = '' } = {}) {
   const calls = []
   const queued = []
   return {
-    dir: 'X:/ws/.company',
+    dir: 'X:/ws/.engineering-team',
     calls,
     queued,
     async readManual() {
@@ -79,7 +79,7 @@ test('通知正文：边消息只给指针，layer 包给层号与哈希前缀',
   const to = { id: 'dept-test', name: '测试部' }
   const edge = noticeFor(from, to)
   assert.match(edge, /dept-exec__to__dept-test\.md/)
-  assert.match(edge, /company_read/)
+  assert.match(edge, /team_read/)
 
   const layer = noticeFor(from, to, {
     kind: 'layer',

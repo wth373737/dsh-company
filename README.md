@@ -1,4 +1,4 @@
-# dsh-company — 编制系统
+# dsh-engineering-team — 编制系统
 
 [English](README.en.md) · 简体中文
 
@@ -26,7 +26,7 @@
 在 DSH 里打开 **插件 → + 添加插件**，填：
 
 ```text
-github:wth373737/dsh-company
+github:wth373737/dsh-engineering-team
 ```
 
 装完**重启一次** DSH —— 宿主半边与客户端面板都在启动时装配。
@@ -37,8 +37,8 @@ github:wth373737/dsh-company
 
 ```yaml
 - insert:
-    - id: company
-      name: dsh-company
+    - id: engineering-team
+      name: dsh-engineering-team
       config: {}
 ```
 
@@ -63,9 +63,9 @@ github:wth373737/dsh-company
 - 详情里可读**手册**、**日志尾部**、模型/权限钉住、直交配额、**可发/可收的边**，手册可直接编辑；
 - 待批事项（新增/撤销部门或执行者）在这里批准或拒绝；
 - 「审计」按钮打开跨职位时间线（开/关/到岗/唤醒/提交/归档/手册修改）。
-- **轮换**：职位详情显示「回合 / 阈值」，到了阈值列表里标「该轮换」；下属由上级用 `company_rotate` 轮换，或在「自动轮换」打开时于空闲时刻自动执行。**leader 只能由用户接任**：对话里只在 leader 到期（回合数达阈值）时才出现「接任 leader」；临时更换与席位补位一律走设置页 →「leader 轮换（临时更换）」。
+- **轮换**：职位详情显示「回合 / 阈值」，到了阈值列表里标「该轮换」；下属由上级用 `team_rotate` 轮换，或在「自动轮换」打开时于空闲时刻自动执行。**leader 只能由用户接任**：对话里只在 leader 到期（回合数达阈值）时才出现「接任 leader」；临时更换与席位补位一律走设置页 →「leader 轮换（临时更换）」。
 - **「任务」按钮**：按状态分组（阻塞 / 待验收 / 进行中 / 待办 / 完成），行内显示分支、依赖、产物；待验收条目带「验收 / 退回（可写原因）」。
-- **「报告」按钮**：列出已落盘的阶段报告（`company_report` 生成），点开直接读正文。
+- **「报告」按钮**：列出已落盘的阶段报告（`team_report` 生成），点开直接读正文。
 - **合并队列**：有待合并时面板头部出现「合并 N」。每条显示测试结论；「合入」需要测试通过，由插件执行 `git merge`；冲突会留在 `merge/m-*` 的 worktree 里等解决。合入成功后自动清理临时 worktree 与该任务的工作树（分支保留）。配置了 `verifyCommand` 时，它在试合后的临时 worktree 里执行，退出码非 0 会挡下合并。
 
 **设置**：DSH 设置页 →「编制系统」，可改这些数（保存后立即生效，越界值回落默认）：
@@ -85,7 +85,7 @@ github:wth373737/dsh-company
 | 合入需你批准 | 默认开 |
 | 待验收前必须有分支 | 默认关（文档类任务不该被强制开分支） |
 
-设置存在 `$DSH_HOME/dsh-company/settings.json`。
+设置存在 `$DSH_HOME/dsh-engineering-team/settings.json`。
 
 ## 工具面
 
@@ -93,26 +93,26 @@ github:wth373737/dsh-company
 
 | 工具 | 作用 |
 |---|---|
-| `company_status` | 编制快照（角色、层、会话、未读、配额） |
-| `company_read` | 读自己的入箱（可按 seq 游标） |
-| `company_send` | 向允许的边追加一条并唤醒对方 |
-| `company_broadcast` | 一条消息发给多个允许的下属：各写自己的边，各自唤醒 |
-| `company_conventions` | 读 / 写项目级约定（写仅 leader）；约定会进入每个职位的上岗提示 |
-| `company_submit` / `company_read_layer` | 写 / 读不可变的 layer 包 |
-| `company_archive` | 往自己日志追加归档块（轮换前置） |
-| `company_hire` / `company_fire` | 登记 / 撤销职位（都只登记待批） |
-| `company_release` | 让职位回到静默（释放会话，保留职位与日志） |
-| `company_rotate` / `company_handover` | 轮换 / 补交接块（只能对自己直接下属） |
-| `company_task_create` / `company_task_update` / `company_task_list` | 任务：创建（会唤醒负责人）、改状态、列表 |
-| `company_task_start` / `company_task_commit` | 开分支 + worktree 并切 cwd / 在 worktree 里提交 |
-| `company_merge_request` / `company_merge_verify` / `company_merge_resolve` | 发起合并、记录测试结论、解决冲突 |
+| `team_status` | 编制快照（角色、层、会话、未读、配额） |
+| `team_read` | 读自己的入箱（可按 seq 游标） |
+| `team_send` | 向允许的边追加一条并唤醒对方 |
+| `team_broadcast` | 一条消息发给多个允许的下属：各写自己的边，各自唤醒 |
+| `team_conventions` | 读 / 写项目级约定（写仅 leader）；约定会进入每个职位的上岗提示 |
+| `team_submit` / `team_read_layer` | 写 / 读不可变的 layer 包 |
+| `team_archive` | 往自己日志追加归档块（轮换前置） |
+| `team_hire` / `team_fire` | 登记 / 撤销职位（都只登记待批） |
+| `team_release` | 让职位回到静默（释放会话，保留职位与日志） |
+| `team_rotate` / `team_handover` | 轮换 / 补交接块（只能对自己直接下属） |
+| `team_task_create` / `team_task_update` / `team_task_list` | 任务：创建（会唤醒负责人）、改状态、列表 |
+| `team_task_start` / `team_task_commit` | 开分支 + worktree 并切 cwd / 在 worktree 里提交 |
+| `team_merge_request` / `team_merge_verify` / `team_merge_resolve` | 发起合并、记录测试结论、解决冲突 |
 
-仅 leader：`company_approve`（批准执行者增撤）、`company_report`（阶段报告）、`company_open`（初始化编制，过渡入口）。
+仅 leader：`team_approve`（批准执行者增撤）、`team_report`（阶段报告）、`team_open`（初始化编制，过渡入口）。
 
 ## 目录
 
 ```
-<workspace>/.company/
+<workspace>/.engineering-team/
   roster.json                    编制表（原子写）
   roles/<roleId>/MANUAL.md       工作手册
   roles/<roleId>/LOG.md          运行日志（只追加）
@@ -127,17 +127,17 @@ github:wth373737/dsh-company
   CONVENTIONS.md                 项目级约定（全公司一致，进上岗提示）
 ```
 
-git 相关的目录在**仓库根**，不在 `.company` 里：`.worktrees/<branch>` 是各任务的工作树（默认位置，可配）。
+git 相关的目录在**仓库根**，不在 `.engineering-team` 里：`.worktrees/<branch>` 是各任务的工作树（默认位置，可配）。
 
 ## 机械保证 vs 提示词
 
-代码挡住的：单在职、只追加、layer 一次写死、边方向、归档前置、增撤审批、批准只建职位不建会话、编制目录只能经 `company_*` 工具写入、读隔离（`read`/`glob`/`grep` 按路径判定，shell 一律拒绝访问编制目录）。
+代码挡住的：单在职、只追加、layer 一次写死、边方向、归档前置、增撤审批、批准只建职位不建会话、编制目录只能经 `team_*` 工具写入、读隔离（`read`/`glob`/`grep` 按路径判定，shell 一律拒绝访问编制目录）。
 
 只靠提示词的：归档内容是否完整、摘要是否失真。UI 上这两类要分开标注。
 
 ## 直交配额
 
-`company_submit` 的次数按**当前会话**计数，轮换后重置：
+`team_submit` 的次数按**当前会话**计数，轮换后重置：
 
 | 职位 | 配额 |
 |---|---|
@@ -175,7 +175,7 @@ DSH profile 用 `link:` 指向本目录，改完代码不需要重装：
 
 1. 改 `lib/` 或 `client.js`；
 2. 跑上面的测试；
-3. `plugin_manager(action:"set_bundle", target:"dsh-company", enabled:true)` 让宿主重新加载；
+3. `plugin_manager(action:"set_bundle", target:"dsh-engineering-team", enabled:true)` 让宿主重新加载；
 4. 客户端改动刷新一次页面；
 5. 提交并推送。
 
@@ -193,11 +193,11 @@ git push
 - 权限钉住在会话启动后落地，第一轮存在极小窗口。
 - 组织图是缩进树，不是图形化画布；边以职位 id 列表呈现。
 - SSE 推送是进程级广播，所有公司共享一条通道（客户端收到后自己重拉，不会串数据）。
-- `.worktrees` / `.company` 是否被忽略只做警告，不替你改 `.gitignore`。
+- `.worktrees` / `.engineering-team` 是否被忽略只做警告，不替你改 `.gitignore`。
 - worktree 隔离是**协作式**的：会话 cwd 切过去了，且有一道窄门禁拦「在仓库根执行 git commit/merge/push」；但 shell 仍能 `cd` 回主树，也能用相对路径绕过。真正的按目录隔离要等宿主支持 per-session 文件作用域。
-- 项目约定只在**新上岗**（首次唤醒或轮换）时注入；已在跑的会话要等下次重新上岗，或自己调 `company_conventions` 读一遍。
+- 项目约定只在**新上岗**（首次唤醒或轮换）时注入；已在跑的会话要等下次重新上岗，或自己调 `team_conventions` 读一遍。
 - 用量只在会话**回到空闲**时落盘：崩溃或永不 idle 的会话，这一段量会丢；也只统计本版本上线之后的事件。
-- 边文档有硬上限：单条 64 KiB、单个文件 1 MiB；超限会被拒绝并提示改用 `company_submit` 的 layer 包。
+- 边文档有硬上限：单条 64 KiB、单个文件 1 MiB；超限会被拒绝并提示改用 `team_submit` 的 layer 包。
 
 ## 许可
 

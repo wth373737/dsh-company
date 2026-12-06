@@ -17,7 +17,7 @@ import {
 
 /** 每个用例一个临时工作区，跑完即删。 */
 async function withStore(fn) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'dsh-company-'))
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'dsh-engineering-team-'))
   try {
     return await fn(new CompanyStore(dir), dir)
   } finally {
@@ -25,9 +25,9 @@ async function withStore(fn) {
   }
 }
 
-test('工作区与元数据目录分离：dir 是 .company，workspace 是工程根', async () => {
+test('工作区与元数据目录分离：dir 是 .engineering-team，workspace 是工程根', async () => {
   await withStore(async (store, dir) => {
-    assert.equal(store.dir, path.join(dir, '.company'))
+    assert.equal(store.dir, path.join(dir, '.engineering-team'))
     assert.equal(store.workspace, dir)
     // git 操作必须拿 workspace，不能拿 dir——这正是 e2e 暴露的 bug。
     assert.notEqual(store.workspace, store.dir)
@@ -79,7 +79,7 @@ test('边文档被改动过，链校验会在第一处断裂报错', async () =>
   await withStore(async (store, dir) => {
     await store.init()
     await store.appendEdge('dept-exec', 'dept-test', '原始正文')
-    const file = path.join(dir, '.company', 'edges', 'dept-exec__to__dept-test.md')
+    const file = path.join(dir, '.engineering-team', 'edges', 'dept-exec__to__dept-test.md')
     const raw = await readFile(file, 'utf8')
     const tampered = raw.replace('原始正文', '被改过的正文')
     const { writeFile } = await import('node:fs/promises')
@@ -186,7 +186,7 @@ test('layer 包：同一 id 不能二次创建（独占创建）', async () => {
   await withStore(async (store, dir) => {
     await store.init()
     const sub = await store.submitLayer(1, '第一版', { from: 'leader' })
-    const file = path.join(dir, '.company', 'layers', 'L1', `${sub.id}.md`)
+    const file = path.join(dir, '.engineering-team', 'layers', 'L1', `${sub.id}.md`)
     const { open } = await import('node:fs/promises')
     await assert.rejects(() => open(file, 'wx'), /EEXIST/)
   })

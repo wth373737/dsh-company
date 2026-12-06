@@ -1,4 +1,4 @@
 - insert:
-    - id: company
-      name: dsh-company
+    - id: engineering-team
+      name: dsh-engineering-team
       config: {}

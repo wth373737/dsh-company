@@ -10,11 +10,11 @@
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-company',
+  id: 'dsh-engineering-team',
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const api = '/dsh-company/api'
+    const api = '/dsh-engineering-team/api'
 
     const pill = {
       display: 'inline-flex',
@@ -577,7 +577,7 @@ window.__ModuleLoader__.load({
                 : reports.current
                   ? h('pre', { style: { ...preStyle, maxHeight: 260 } }, reports.current.text || '（空）')
                   : (reports.items ?? []).length === 0
-                    ? h('div', { style: { opacity: 0.6 } }, '还没有报告：让 leader 调 company_report')
+                    ? h('div', { style: { opacity: 0.6 } }, '还没有报告：让 leader 调 team_report')
                     : (reports.items ?? []).map((item) =>
                         h(
                           'div',
@@ -638,7 +638,7 @@ window.__ModuleLoader__.load({
                         ? h(
                             'div',
                             { style: { fontSize: 11, opacity: 0.6, wordBreak: 'break-all' } },
-                            `冲突留在 ${merge.worktree}，解决后点 company_merge_resolve`,
+                            `冲突留在 ${merge.worktree}，解决后点 team_merge_resolve`,
                           )
                         : null,
                       h(
@@ -1017,7 +1017,7 @@ window.__ModuleLoader__.load({
 
       const load = React.useCallback(async () => {
         try {
-          const res = await fetch('/dsh-company/api/settings', { headers: { accept: 'application/json' } })
+          const res = await fetch('/dsh-engineering-team/api/settings', { headers: { accept: 'application/json' } })
           const data = await res.json()
           if (data.ok === false) {
             setError(data.message ?? '读取失败')
@@ -1036,7 +1036,7 @@ window.__ModuleLoader__.load({
 
       const loadCompanies = React.useCallback(async () => {
         try {
-          const res = await fetch('/dsh-company/api/companies', { headers: { accept: 'application/json' } })
+          const res = await fetch('/dsh-engineering-team/api/companies', { headers: { accept: 'application/json' } })
           const data = await res.json()
           const list = data.ok === false ? [] : data.companies ?? []
           setCompanies(list)
@@ -1052,7 +1052,7 @@ window.__ModuleLoader__.load({
           return
         }
         try {
-          const res = await fetch(`/dsh-company/api/sessions?workspace=${encodeURIComponent(workspace)}`, {
+          const res = await fetch(`/dsh-engineering-team/api/sessions?workspace=${encodeURIComponent(workspace)}`, {
             headers: { accept: 'application/json' },
           })
           const data = await res.json()
@@ -1078,7 +1078,7 @@ window.__ModuleLoader__.load({
         setSaving(true)
         setNote('')
         try {
-          const res = await fetch('/dsh-company/api/claim-leader', {
+          const res = await fetch('/dsh-engineering-team/api/claim-leader', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ sessionId: candidate, force: force === true }),
@@ -1112,7 +1112,7 @@ window.__ModuleLoader__.load({
         setSaving(true)
         setNote('')
         try {
-          const res = await fetch('/dsh-company/api/settings', {
+          const res = await fetch('/dsh-engineering-team/api/settings', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(payload ?? draft),
@@ -1311,13 +1311,13 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         ctx.slots.inject('conversation.input.right', () =>
           ctx.slots.register(
-            { name: 'conversation.input.right', id: 'company-toggle', order: 10 },
+            { name: 'conversation.input.right', id: 'engineering-team-toggle', order: 10 },
             CompanyControl,
           ),
         )
         ctx.slots.inject('settings.section', () =>
           ctx.slots.register(
-            { name: 'settings.section', id: 'company', order: 30, label: '编制系统' },
+            { name: 'settings.section', id: 'engineering-team', order: 30, label: '编制系统' },
             CompanySettings,
           ),
         )
