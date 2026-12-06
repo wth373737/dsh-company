@@ -214,9 +214,32 @@ status     active | fired
 - 关闭状态下，所有 `company_*` 工具一律返回 `not-activated`，模型没有任何"自己开启"的路径。
 - 目前唯一的过渡入口是 `company_open`（模型工具），**UI 上线后它只保留给按钮调用**，模型侧将不再可见。
 
-## 10. 待定
+## 10. 任务与版本协作（v0.2）
 
-- 自动轮换的执行时机（阈值已存，执行未接）：到阈值后是只提示，还是在会话空闲时自动换。
+### 任务
+
+- 账本 `.company/tasks.json`：id、标题、说明、负责人、创建者、状态（todo / doing / review / done / blocked）、依赖、产物引用、分支与 worktree、历史。
+- 指派：leader 可派给任何非 leader 职位；其余只能派给自己或直接下属。
+- 状态：负责人可推进 doing / blocked / review；done 与退回 todo 需要创建者或上级链。
+- 依赖未完成不能开始；`review` 是否必须有分支由设置 `git.requireBranchForReview` 决定（默认关）。
+- 产物引用：`kind`（file / commit / build / image / log / url）+ `target` + `note`，追加而非替换。
+- 验收：面板上由 leader 会话里的用户操作（`POST /api/task-verdict`），历史记 `by: user`；退回可写原因。
+
+### 版本协作
+
+- **插件只提供形状，不含项目知识**：跑什么验证、怎么算通过是项目的事；`git.verifyCommand` 可留空，由测试部门给结论。
+- 设置（`settings.git`）：基线分支、worktree 目录、分支前缀、合并执行者、是否需用户批准、待验收前是否必须有分支、验证命令。
+- 开分支：`company_task_start` → `git worktree add -b <prefix><task> <repo>/<worktreeDir>/... <base>`，并把负责人会话 cwd 切到该 worktree。
+- 提交：`company_task_commit` 在 worktree 里提交，提交号作为产物引用挂回任务。
+- 合并：`company_merge_request` → 测试结论（`company_merge_verify`）→ 用户在面板批准 → 插件在 `merge/<id>` 临时 worktree 里试合；冲突留在那里，部门 leader 用 `company_merge_resolve` 提交解决，再次批准即合入基线并清理临时 worktree。
+- 门禁：没有 `verify=pass` 不许合；主工作树不干净不许合。
+- git 执行走宿主 `ctx.get('subprocess')`（可选获取，不写进 inject）；「进程起不来」与「不是 git 仓库」分开报，错误带 stderr 首行。
+
+## 11. 待定
+
+- `git.verifyCommand` 的接入方式（谁触发、输出如何变成结论）。
+- `feat/*` 的 worktree 在合入后如何清理（负责人可能仍在用）。
+- `merge/m-*` 分支残留时的重试与清理。
 - 阶段报告的呈现形态（聊天内卡片 vs 独立页面）。
 - 边文档的体积上限与归档策略（单文件过长时的分段规则）。
 - 并发上限（本机建议 ≤3 个同时在跑的会话轮次）。

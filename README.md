@@ -6,7 +6,9 @@
 - 职位（role）独立于会话存在：会话可以轮换，职位、手册、日志、往来文档留在工作区；
 - 部门增撤要**用户**批准，执行者增撤要 **leader** 批准——批准前职位根本不存在；
 - 职位默认**静默**：不创建会话、不消耗配额，收到任务时才唤醒；
-- 跨职位沟通写成**只追加的关系文档**（每个方向一个文件，带哈希链），角色只能读写给自己的那一份。
+- 跨职位沟通写成**只追加的关系文档**（每个方向一个文件，带哈希链），角色只能读写给自己的那一份；
+- **任务**独立于消息：状态、负责人、依赖、产物引用、验收；
+- **版本协作**：任务开分支与 worktree，合并请求经测试结论与你的批准后，由插件执行 `git merge`。
 
 ## 安装
 
@@ -45,6 +47,8 @@ plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
 - 待批事项（新增/撤销部门或执行者）在这里批准或拒绝；
 - 「审计」按钮打开跨职位时间线（开/关/到岗/唤醒/提交/归档/手册修改）。
 - **轮换**：职位详情显示「回合 / 阈值」，到了阈值列表里标「该轮换」；下属由上级用 `company_rotate` 轮换，或在「自动轮换」打开时于空闲时刻自动执行。**leader 只能由用户接任**：对话里只在 leader 到期（回合数达阈值）时才出现「接任 leader」；临时更换与席位补位一律走设置页 →「leader 轮换（临时更换）」。
+- **「任务」按钮**：按状态分组（阻塞 / 待验收 / 进行中 / 待办 / 完成），行内显示分支、依赖、产物；待验收条目带「验收 / 退回（可写原因）」。
+- **合并队列**：有待合并时面板头部出现「合并 N」。每条显示测试结论；「合入」需要测试通过，由插件执行 `git merge`；冲突会留在 `merge/m-*` 的 worktree 里等解决。
 
 **设置**：DSH 设置页 →「编制系统」，可改这些数（保存后立即生效，越界值回落默认）：
 
@@ -53,8 +57,15 @@ plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
 | 同时运行的会话上限 | 默认 3 |
 | 审计默认条数 | 默认 60 |
 | 直交配额 5 档 | leader / 测试部门 leader / 测试执行者 / 部门 leader / 执行者；leader 留空 = 不限 |
-| 轮换阈值 | 按会话回合数，三档（执行者 / 部门 / leader）；目前只存储，轮换执行在下一步接入 |
+| 轮换阈值 | 按会话回合数，三档（执行者 / 部门 / leader） |
 | 自动轮换 | 开关，默认关；打开后下属到阈值且空闲即换人（leader 除外） |
+| 基线分支 | git 组，默认 `main` |
+| worktree 目录 | 默认 `.worktrees`（相对仓库根） |
+| 分支前缀 | 默认 `feat/` |
+| 验证命令 | 可空；留空则由测试部门给结论 |
+| 合并执行 | `plugin`（默认，插件跑 git）/ `session`（会话自己跑，不推荐） |
+| 合入需你批准 | 默认开 |
+| 待验收前必须有分支 | 默认关（文档类任务不该被强制开分支） |
 
 设置存在 `$DSH_HOME/dsh-company/settings.json`。
 
@@ -72,6 +83,9 @@ plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
 | `company_hire` / `company_fire` | 登记 / 撤销职位（都只登记待批） |
 | `company_release` | 让职位回到静默（释放会话，保留职位与日志） |
 | `company_rotate` / `company_handover` | 轮换 / 补交接块（只能对自己直接下属） |
+| `company_task_create` / `company_task_update` / `company_task_list` | 任务：创建（会唤醒负责人）、改状态、列表 |
+| `company_task_start` / `company_task_commit` | 开分支 + worktree 并切 cwd / 在 worktree 里提交 |
+| `company_merge_request` / `company_merge_verify` / `company_merge_resolve` | 发起合并、记录测试结论、解决冲突 |
 
 仅 leader：`company_approve`（批准执行者增撤）、`company_report`（阶段报告）、`company_open`（初始化编制，过渡入口）。
 
@@ -88,7 +102,11 @@ plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
   inbox/<roleId>.json            入箱游标
   approvals.json                 审批账
   queue.json                     待投队列（并发上限打满时）
+  tasks.json                     任务账本（状态、依赖、产物引用、分支）
+  merges.json                    合并请求（测试结论、冲突记录）
 ```
+
+git 相关的目录在**仓库根**，不在 `.company` 里：`.worktrees/<branch>` 是各任务的工作树（默认位置，可配）。
 
 ## 机械保证 vs 提示词
 
@@ -123,6 +141,8 @@ node test/tools.test.mjs
 node test/errors.test.mjs
 node test/settings.test.mjs
 node test/turns.test.mjs
+node test/tasks.test.mjs
+node test/git.test.mjs
 ```
 
 测试全部是纯 Node（`node:test`），不需要 Harness 在跑。投递路径用假 ctx 覆盖了惰性唤醒、父子/兄弟/跨分支载体、并发上限与钉住。
@@ -149,9 +169,13 @@ git push
 
 - 读围栏按路径文本判定，刻意构造的 shell 命令仍可能绕过；它是挡主路，不是沙箱。
 - 权限钉住在会话启动后落地，第一轮存在极小窗口。
-- 自动轮换（设置里打开后）：下属职位达到回合阈值、且会话空闲时会被换掉；新会话拿到同一手册与日志尾部。leader 不在自动范围内，只能由用户接任。
 - 组织图是缩进树，不是图形化画布；边以职位 id 列表呈现。
 - SSE 推送是进程级广播，所有公司共享一条通道（客户端收到后自己重拉，不会串数据）。
+- `.worktrees` / `.company` 是否被忽略只做警告，不替你改 `.gitignore`。
+- 合并重试时若 `merge/m-*` 分支残留，`worktree add -b` 会失败（需手工清理）。
+- `feat/*` 的 worktree 在合入后不自动清理（负责人可能还在用）。
+- `verifyCommand` 尚未接入：测试结论目前由测试部门（或 leader）记录，不是插件跑的。
+- worktree 隔离是协作性的：会话 cwd 切过去了，但 shell 仍能 `cd` 回主树。
 
 ## 许可
 
