@@ -69,11 +69,15 @@ function makeHarness({ agents = {} } = {}) {
     },
     commands: { async execute() { return { kind: 'success' } } },
     systemPrompt: { section: () => () => {} },
+    get(name) {
+      if (name === 'subprocess') return ctx.subprocess
+      if (name === 'workingDirectory') return ctx.workingDirectory
+      return undefined
+    },
     subprocess: {
       async resolveExecutable() {
         return 'git'
-      },
-      spawn(spec) {
+      },      spawn(spec) {
         const joined = spec.argv.join(' ')
         let stdout = ''
         if (joined.includes('rev-parse --is-inside-work-tree')) stdout = 'true\n'
