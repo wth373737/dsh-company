@@ -468,3 +468,72 @@ test('工具层：自动轮换在空闲时换掉达到阈值的下属，leader �
     assert.equal(leader.json.role.session, agent.id)
   })
 })
+
+test('工具层：任务创建会唤醒负责人，状态权限与依赖都被挡住', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    const state = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: state.json.approvals[0].id, decision: 'approve' },
+    })
+
+    const created = await h.tools
+      .get('company_task_create')
+      .execute({ title: '出 3 张色调草图', assignee: 'dept-art' }, { agent, signal })
+    assert.equal(created.ok, true)
+    assert.equal(created.task.id, 't-1')
+    assert.equal(created.delivery.started, true, '创建任务应当唤醒负责人')
+
+    const dept = { id: h.started[0].childId, session: { header: { cwd: workspace } } }
+    h.agents[dept.id] = dept
+
+    const doing = await h.tools
+      .get('company_task_update')
+      .execute({ id: 't-1', status: 'doing' }, { agent: dept, signal })
+    assert.equal(doing.ok, true)
+
+    // 负责人不能自己宣布完成。
+    const denied = await h.tools
+      .get('company_task_update')
+      .execute({ id: 't-1', status: 'done' }, { agent: dept, signal })
+    assert.equal(denied.ok, false)
+    assert.equal(denied.code, 'forbidden')
+
+    const done = await h.tools
+      .get('company_task_update')
+      .execute({ id: 't-1', status: 'done', note: '验收通过' }, { agent, signal })
+    assert.equal(done.ok, true)
+
+    // 依赖未完成时不能开始。
+    const t3 = await h.tools
+      .get('company_task_create')
+      .execute({ title: '上色', assignee: 'dept-art' }, { agent, signal })
+    const t4 = await h.tools
+      .get('company_task_create')
+      .execute({ title: '导出', assignee: 'dept-art', deps: [t3.task.id] }, { agent, signal })
+    assert.equal(t4.ok, true)
+
+    const blocked = await h.tools
+      .get('company_task_update')
+      .execute({ id: t4.task.id, status: 'doing' }, { agent: dept, signal })
+    assert.equal(blocked.ok, false)
+    assert.equal(blocked.code, 'bad-request')
+
+    const list = await h.tools.get('company_task_list').execute({ assignee: 'dept-art' }, { agent, signal })
+    assert.equal(list.tasks.length, 3)
+
+    const detail = await callRoute(h.routes.get('/dsh-company/api/role'), {
+      url: `/dsh-company/api/role?sessionId=${agent.id}&roleId=dept-art`,
+    })
+    assert.equal(detail.json.tasks.length, 3)
+  })
+})

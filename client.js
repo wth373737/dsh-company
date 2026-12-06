@@ -310,6 +310,16 @@ window.__ModuleLoader__.load({
                     h('div', null, `回合 ${detail.turns ?? 0}/${detail.turnLimit ?? '—'}${detail.rotationDue ? ' · 已到阈值' : ''}`),
                     h('div', null, `可发 ${(detail.edges?.out ?? []).join(', ') || '—'}`),
                     h('div', null, `可收 ${(detail.edges?.in ?? []).join(', ') || '—'}`),
+                    h('div', { style: { marginTop: 6, opacity: 0.6 } }, '任务'),
+                    (detail.tasks ?? []).length === 0
+                      ? h('div', { style: { fontSize: 11, opacity: 0.55 } }, '（无）')
+                      : (detail.tasks ?? []).map((task) =>
+                          h(
+                            'div',
+                            { key: task.id, style: { fontSize: 11, padding: '2px 0' } },
+                            `${task.id} · ${task.status} · ${task.title}`,
+                          ),
+                        ),
                     h(
                       'div',
                       { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 } },
