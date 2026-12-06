@@ -500,14 +500,35 @@ window.__ModuleLoader__.load({
                         'div',
                         { style: { fontSize: 11 } },
                         `${merge.id} · ${merge.from} → ${merge.into}` +
-                          (merge.status === 'blocked' ? `（${merge.step ?? 'merge'} 失败，可重试）` : ''),
+                          (merge.status === 'blocked' ? `（${merge.step ?? 'merge'} 失败）` : ''),
                       ),
+                      h(
+                        'div',
+                        { style: { fontSize: 11, opacity: 0.6 } },
+                        merge.verify?.verdict === 'pass'
+                          ? `测试通过${merge.verify.by ? ` · ${merge.verify.by}` : ''}`
+                          : merge.verify?.verdict === 'fail'
+                            ? '测试未通过'
+                            : '未测（等测试部门给结论）',
+                      ),
+                      merge.status === 'blocked' && merge.worktree
+                        ? h(
+                            'div',
+                            { style: { fontSize: 11, opacity: 0.6, wordBreak: 'break-all' } },
+                            `冲突留在 ${merge.worktree}，解决后点 company_merge_resolve`,
+                          )
+                        : null,
                       h(
                         'div',
                         { style: { display: 'flex', gap: 6, marginTop: 2 } },
                         h(
                           'button',
-                          { type: 'button', onClick: () => mergeVerdict(merge.id, 'merge'), style: miniBtn },
+                          {
+                            type: 'button',
+                            onClick: () => mergeVerdict(merge.id, 'merge'),
+                            disabled: merge.verify?.verdict !== 'pass',
+                            style: { ...miniBtn, opacity: merge.verify?.verdict === 'pass' ? 1 : 0.5 },
+                          },
                           '合入',
                         ),
                         h(
@@ -555,6 +576,7 @@ window.__ModuleLoader__.load({
                             'div',
                             { key: task.id, style: { fontSize: 11, padding: '2px 0' } },
                             `${task.id} · ${task.assigneeName} · ${task.title}` +
+                              (task.branch ? ` · ${task.branch}` : '') +
                               (task.deps.length > 0
                                 ? ` · 等 ${task.deps.map((dep) => `${dep.id}(${dep.status})`).join(', ')}`
                                 : '') +
