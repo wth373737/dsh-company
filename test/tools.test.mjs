@@ -440,6 +440,12 @@ test('工具层：审计返回跨职位时间线，详情返回可发/可收边'
     assert.equal(detail.status, 200)
     assert.ok(detail.json.edges.out.includes('leader'), '子可以发父')
     assert.ok(detail.json.edges.in.includes('leader'), '父可以发子')
+    assert.ok(Array.isArray(detail.json.recent), '详情应带最近记录字段')
+    const leaderDetail = await callRoute(h.routes.get('/dsh-company/api/role'), {
+      url: `/dsh-company/api/role?sessionId=${agent.id}&roleId=leader`,
+    })
+    assert.ok(leaderDetail.json.recent.length > 0, 'leader 的最近记录应有内容')
+    assert.ok(leaderDetail.json.recent.every((entry) => entry.at && entry.kind))
   })
 })
 

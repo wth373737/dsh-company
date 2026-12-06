@@ -445,6 +445,16 @@ window.__ModuleLoader__.load({
                           ),
                         )
                       : h('pre', { style: preStyle }, detail.manual || '（空）'),
+                    h('div', { style: { marginTop: 6, opacity: 0.6 } }, '最近记录'),
+                    (detail.recent ?? []).length === 0
+                      ? h('div', { style: { fontSize: 11, opacity: 0.55 } }, '（无）')
+                      : (detail.recent ?? []).slice(0, 5).map((entry) =>
+                          h(
+                            'div',
+                            { key: entry.seq, style: { fontSize: 11, padding: '2px 0' } },
+                            `${formatStamp(entry.at)} · ${entry.kind} · ${String(entry.body ?? '').slice(0, 80)}`,
+                          ),
+                        ),
                     h('div', { style: { marginTop: 6, opacity: 0.6 } }, '日志尾部'),
                     h('pre', { style: preStyle }, detail.logTail || '（空）'),
                   ),
