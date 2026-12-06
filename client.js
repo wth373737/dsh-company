@@ -439,6 +439,14 @@ window.__ModuleLoader__.load({
           )
         : null
 
+      // 日志里是 UTC ISO；界面上要按本机时区显示，不能直接截字符串。
+      const formatStamp = (iso) => {
+        const date = new Date(iso)
+        if (Number.isNaN(date.getTime())) return String(iso ?? '').slice(0, 19)
+        const pad = (value) => String(value).padStart(2, '0')
+        return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+      }
+
       const auditView = audit
         ? h(
             'div',
@@ -463,7 +471,7 @@ window.__ModuleLoader__.load({
                       h(
                         'div',
                         { style: { fontSize: 11, opacity: 0.7 } },
-                        `${String(entry.at).slice(11, 19)} · ${entry.roleName} · ${entry.kind}`,
+                        `${formatStamp(entry.at)} · ${entry.roleName} · ${entry.kind}`,
                       ),
                       entry.body.length > 0
                         ? h(
