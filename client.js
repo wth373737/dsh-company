@@ -358,6 +358,13 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const formatTokens = (value) => {
+        const n = Number(value) || 0
+        if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+        if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`
+        return String(n)
+      }
+
       const detailView = detail
         ? h(
             'div',
@@ -385,6 +392,11 @@ window.__ModuleLoader__.load({
                       `直交配额 ${detail.submitQuota === null ? '不限' : `${detail.submitUsed}/${detail.submitQuota}`}`,
                     ),
                     h('div', null, `回合 ${detail.turns ?? 0}/${detail.turnLimit ?? '—'}${detail.rotationDue ? ' · 已到阈值' : ''}`),
+                    h(
+                      'div',
+                      null,
+                      `用量 ${formatTokens(detail.usage?.role?.total ?? 0)}（本会话 ${formatTokens(detail.usage?.session?.total ?? 0)}）`,
+                    ),
                     h('div', null, `可发 ${(detail.edges?.out ?? []).join(', ') || '—'}`),
                     h('div', null, `可收 ${(detail.edges?.in ?? []).join(', ') || '—'}`),
                     h('div', { style: { marginTop: 6, opacity: 0.6 } }, '任务'),
