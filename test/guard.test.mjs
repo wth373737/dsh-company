@@ -2,7 +2,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { checkCompanyPath, readGuardReason } from '../lib/core/guard.js'
+import { checkCompanyPath, mainRepoWriteReason, readGuardReason } from '../lib/core/guard.js'
+
+test('主工作树：拦在仓库根上的提交/合并/推送，放行只读与 worktree 内操作', () => {
+  const ws = 'E:\\repo'
+  assert.match(String(mainRepoWriteReason('git -C E:/repo commit -m x', ws)), /不要在主编织工作树/)
+  assert.match(String(mainRepoWriteReason('cd E:/repo && git merge feat/a', ws)), /不要在主编织工作树/)
+  assert.match(String(mainRepoWriteReason('git -C E:\\repo push', ws)), /不要在主编织工作树/)
+
+  // 只读命令放行
+  assert.equal(mainRepoWriteReason('git -C E:/repo log --oneline', ws), undefined)
+  // worktree 内的操作放行
+  assert.equal(mainRepoWriteReason('git -C E:/repo/.worktrees/feat-a commit -m x', ws), undefined)
+  // 命令里不带仓库根：认为在会话自己的 worktree 里执行
+  assert.equal(mainRepoWriteReason('git commit -m x', ws), undefined)
+  // 空输入
+  assert.equal(mainRepoWriteReason('', ws), undefined)
+})
 
 test('边文档：只有收件人能读', () => {
   const path = 'I:/ws/.company/edges/dept-exec__to__dept-test.md'
