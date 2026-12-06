@@ -234,6 +234,13 @@ status     active | fired
 - 合并：`company_merge_request` → 测试结论（`company_merge_verify`）→ 用户在面板批准 → 插件在 `merge/<id>` 临时 worktree 里试合；冲突留在那里，部门 leader 用 `company_merge_resolve` 提交解决，再次批准即合入基线并清理临时 worktree。
 - 门禁：没有 `verify=pass` 不许合；主工作树不干净不许合。
 - git 执行走宿主 `ctx.get('subprocess')`（可选获取，不写进 inject）；「进程起不来」与「不是 git 仓库」分开报，错误带 stderr 首行。
+- 主树写入门禁：shell 命令同时出现仓库根与 `git commit/merge/push/rebase/reset` 时拒绝（`.worktrees` 下放行；命令里不带仓库根视为在 worktree 内执行）。这是护栏，不是沙箱。
+
+### 共享约定与用量
+
+- 约定存 `.company/CONVENTIONS.md`，`company_conventions` 读写（写仅 leader）；每次新上岗与轮换时注入启动提示。
+- 用量在会话回到空闲时增量累加：按会话（轮换清零）与按职位（跨轮换累计）两级，存 `$DSH_HOME/dsh-company/usage.json`；只记 tokens，不含价格。
+- 职位详情提供最近 10 条日志（只读，不发消息、不唤醒）。
 
 ## 11. 待定
 
