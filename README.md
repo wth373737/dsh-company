@@ -78,6 +78,7 @@ plugin_manager(action: "install_bundle", target: "<绝对路径>/plugin")
 | `company_status` | 编制快照（角色、层、会话、未读、配额） |
 | `company_read` | 读自己的入箱（可按 seq 游标） |
 | `company_send` | 向允许的边追加一条并唤醒对方 |
+| `company_broadcast` | 一条消息发给多个允许的下属：各写自己的边，各自唤醒 |
 | `company_submit` / `company_read_layer` | 写 / 读不可变的 layer 包 |
 | `company_archive` | 往自己日志追加归档块（轮换前置） |
 | `company_hire` / `company_fire` | 登记 / 撤销职位（都只登记待批） |

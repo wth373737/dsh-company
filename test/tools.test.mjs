@@ -662,3 +662,48 @@ test('工具层：待验收任务只能由 leader 会话验收或退回', async 
     assert.equal(done.json.task.history.at(-1).by, 'user')
   })
 })
+
+test('工具层：广播给多个下属，各写自己的边并各自唤醒', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    const st = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: st.json.approvals[0].id, decision: 'approve' },
+    })
+
+    const sent = await h.tools
+      .get('company_broadcast')
+      .execute({ body: '本周统一先做核心循环', to: ['dept-art', 'dept-test'] }, { agent, signal })
+    assert.equal(sent.ok, true)
+    assert.equal(sent.count, 2)
+    assert.deepEqual(
+      sent.results.map((row) => row.to),
+      ['dept-art', 'dept-test'],
+    )
+    assert.equal(h.started.length, 2, '两个目标各自被唤醒')
+
+    // 每个目标读到的是自己那份边，内容相同但不是共享文件。
+    const artId = h.started[0].childId
+    const art = { id: artId, session: { header: { cwd: workspace } } }
+    h.agents[artId] = art
+    const inbox = await h.tools.get('company_read').execute({}, { agent: art, signal })
+    assert.equal(inbox.inbox.length, 1)
+    assert.equal(inbox.inbox[0].blocks[0].body, '本周统一先做核心循环')
+
+    // 不合规的目标会被过滤掉（部门 leader 不能直接发给兄弟部门）。
+    const narrowed = await h.tools
+      .get('company_broadcast')
+      .execute({ body: 'hi', to: ['dept-exec'] }, { agent: art, signal })
+    assert.equal(narrowed.ok, false)
+    assert.equal(narrowed.code, 'edge-denied')
+  })
+})
