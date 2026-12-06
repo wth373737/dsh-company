@@ -116,6 +116,7 @@ window.__ModuleLoader__.load({
       const [claimable, setClaimable] = React.useState(null)
       const [tasks, setTasks] = React.useState(null)
       const [showDone, setShowDone] = React.useState(false)
+      const [redo, setRedo] = React.useState(null)
       const [forceHint, setForceHint] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [open, setOpen] = React.useState(false)
@@ -298,12 +299,12 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const verdict = async (id, decision) => {
+      const verdict = async (id, decision, note) => {
         try {
           const res = await fetch(`${api}/task-verdict`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ sessionId, id, decision }),
+            body: JSON.stringify({ sessionId, id, decision, note: note ?? '' }),
           })
           const data = await res.json()
           if (data.ok === false) {
@@ -494,6 +495,13 @@ window.__ModuleLoader__.load({
                                 ? ` · 等 ${task.deps.map((dep) => `${dep.id}(${dep.status})`).join(', ')}`
                                 : '') +
                               ((task.refs ?? []).length > 0 ? ` · 📎${task.refs.length}` : ''),
+                            (task.refs ?? []).length > 0
+                              ? h(
+                                  'div',
+                                  { style: { opacity: 0.6, paddingLeft: 12 } },
+                                  task.refs.map((ref) => `${ref.kind}:${ref.target}`).join(' · ').slice(0, 240),
+                                )
+                              : null,
                             task.lastNote?.note
                               ? h('div', { style: { opacity: 0.55, paddingLeft: 12 } }, `↳ ${task.lastNote.note}`)
                               : null,
@@ -508,8 +516,38 @@ window.__ModuleLoader__.load({
                                   ),
                                   h(
                                     'button',
-                                    { type: 'button', onClick: () => verdict(task.id, 'redo'), style: miniBtn },
+                                    { type: 'button', onClick: () => setRedo({ id: task.id, note: '' }), style: miniBtn },
                                     '退回',
+                                  ),
+                                )
+                              : null,
+                            redo?.id === task.id
+                              ? h(
+                                  'div',
+                                  { style: { marginTop: 2 } },
+                                  h('textarea', {
+                                    value: redo.note,
+                                    onChange: (event) => setRedo({ id: task.id, note: event.target.value }),
+                                    placeholder: '退回原因（会写进任务历史）',
+                                    style: { ...textareaStyle, minHeight: 44 },
+                                  }),
+                                  h(
+                                    'div',
+                                    { style: { display: 'flex', gap: 6, marginTop: 2 } },
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        onClick: () => {
+                                          const note = redo.note
+                                          setRedo(null)
+                                          verdict(task.id, 'redo', note)
+                                        },
+                                        style: miniBtn,
+                                      },
+                                      '确认退回',
+                                    ),
+                                    h('button', { type: 'button', onClick: () => setRedo(null), style: miniBtn }, '取消'),
                                   ),
                                 )
                               : null,
