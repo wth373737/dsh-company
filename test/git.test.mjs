@@ -4,13 +4,16 @@ import test from 'node:test'
 
 import {
   addWorktree,
+  branchExists,
   branchName,
   commitAll,
   currentBranch,
+  deleteBranch,
   isGitRepo,
   listConflicts,
   mergeBranches,
   mergeToBase,
+  pruneWorktrees,
   removeWorktree,
   worktreePath,
 } from '../lib/core/git.js'
@@ -113,4 +116,20 @@ test('当前分支与清理', async () => {
   const { run, calls } = fakeRun()
   assert.equal((await removeWorktree(run, 'E:/repo', '/wt/feat-a')).ok, true)
   assert.deepEqual(calls[0].args, ['worktree', 'remove', '--force', '/wt/feat-a'])
+})
+
+test('分支存在性、删除与 prune（残留合并分支的重试路径）', async () => {
+  const exists = fakeRun([['rev-parse --verify', { code: 0, stdout: '' }]])
+  assert.equal(await branchExists(exists.run, 'E:/repo', 'merge/m-1'), true)
+
+  const missing = fakeRun([['rev-parse --verify', { code: 1 }]])
+  assert.equal(await branchExists(missing.run, 'E:/repo', 'merge/m-1'), false)
+
+  const { run, calls } = fakeRun([['branch -D', { code: 0 }]])
+  assert.equal((await deleteBranch(run, 'E:/repo', 'merge/m-1')).ok, true)
+  assert.deepEqual(calls[0].args, ['branch', '-D', 'merge/m-1'])
+
+  const prune = fakeRun()
+  assert.equal((await pruneWorktrees(prune.run, 'E:/repo')).ok, true)
+  assert.deepEqual(prune.calls[0].args, ['worktree', 'prune'])
 })
