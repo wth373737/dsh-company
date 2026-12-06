@@ -626,6 +626,22 @@ test('工具层：待验收任务只能由 leader 会话验收或退回', async 
       .execute({ title: '草图', assignee: 'dept-art' }, { agent, signal })
     const dept = { id: h.started[0].childId, session: { header: { cwd: workspace } } }
     h.agents[dept.id] = dept
+
+    // 闸门：打开后没有分支不能进待验收。
+    await callRoute(h.routes.get('/dsh-company/api/settings'), {
+      method: 'POST',
+      body: { git: { requireBranchForReview: true } },
+    })
+    const gated = await h.tools
+      .get('company_task_update')
+      .execute({ id: 't-1', status: 'review' }, { agent: dept, signal })
+    assert.equal(gated.ok, false)
+    assert.equal(gated.code, 'bad-request')
+    await callRoute(h.routes.get('/dsh-company/api/settings'), {
+      method: 'POST',
+      body: { git: { requireBranchForReview: false } },
+    })
+
     await h.tools
       .get('company_task_update')
       .execute({ id: 't-1', status: 'review' }, { agent: dept, signal })

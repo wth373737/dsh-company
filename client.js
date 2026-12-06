@@ -1089,6 +1089,16 @@ window.__ModuleLoader__.load({
             onChange: (event) => setPath('git.requireUserApproval', event.target.checked),
           }),
         ),
+        h(
+          'label',
+          { style: fieldStyle },
+          h('span', null, '待验收前必须有分支'),
+          h('input', {
+            type: 'checkbox',
+            checked: draft.git.requireBranchForReview === true,
+            onChange: (event) => setPath('git.requireBranchForReview', event.target.checked),
+          }),
+        ),
         h('div', { style: { margin: '12px 0 2px', opacity: 0.65, fontSize: 12 } }, 'leader 轮换（临时更换）'),
         companies.length === 0
           ? h('div', { style: { fontSize: 12, opacity: 0.6 } }, '没有已开启的编制')
