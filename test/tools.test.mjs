@@ -69,6 +69,28 @@ function makeHarness({ agents = {} } = {}) {
     },
     commands: { async execute() { return { kind: 'success' } } },
     systemPrompt: { section: () => () => {} },
+    subprocess: {
+      async resolveExecutable() {
+        return 'git'
+      },
+      spawn(spec) {
+        const joined = spec.argv.join(' ')
+        let stdout = ''
+        if (joined.includes('rev-parse --is-inside-work-tree')) stdout = 'true\n'
+        const reader = (text) => ({ readFrom: () => ({ text, nextOffset: text.length, lossy: false }) })
+        return {
+          collected: { stdout: reader(stdout), stderr: reader('') },
+          done: Promise.resolve({ exitCode: 0, signal: null }),
+        }
+      },
+    },
+    workingDirectory: {
+      moved: [],
+      async set(agent, path) {
+        this.moved.push({ id: agent.id, path })
+        return path
+      },
+    },
   }
 
   apply(ctx, {})
@@ -538,6 +560,46 @@ test('工具层：任务创建会唤醒负责人，状态权限与依赖都被�
   })
 })
 
+test('工具层：开分支建 worktree 并把负责人 cwd 切过去', async () => {
+  await withWorkspace(async (workspace) => {
+    const h = makeHarness()
+    const agent = leaderAgent(workspace)
+    h.agents[agent.id] = agent
+    await h.tools.get('company_open').execute({}, { agent, signal })
+    await h.tools
+      .get('company_hire')
+      .execute({ id: 'dept-art', name: '美术部', kind: 'dept-lead' }, { agent, signal })
+    const st = await callRoute(h.routes.get('/dsh-company/api/state'), {
+      url: `/dsh-company/api/state?sessionId=${agent.id}`,
+    })
+    await callRoute(h.routes.get('/dsh-company/api/approve'), {
+      method: 'POST',
+      body: { sessionId: agent.id, approvalId: st.json.approvals[0].id, decision: 'approve' },
+    })
+
+    await h.tools
+      .get('company_task_create')
+      .execute({ title: '草图', assignee: 'dept-art' }, { agent, signal })
+    const dept = { id: h.started[0].childId, session: { header: { cwd: workspace } } }
+    h.agents[dept.id] = dept
+
+    const started = await h.tools.get('company_task_start').execute({ id: 't-1' }, { agent: dept, signal })
+    assert.equal(started.ok, true)
+    assert.equal(started.branch, 'feat/t-1')
+    assert.ok(started.worktree.endsWith('feat-t-1'))
+    assert.equal(started.cwdMoved, true)
+    assert.equal(started.task.status, 'doing')
+    assert.equal(started.task.branch, 'feat/t-1')
+
+    const moved = h.ctx.workingDirectory.moved
+    assert.equal(moved.length, 1)
+    assert.equal(moved[0].id, dept.id)
+
+    // 再调一次不会重复建分支。
+    const again = await h.tools.get('company_task_start').execute({ id: 't-1' }, { agent: dept, signal })
+    assert.equal(again.reused, true)
+  })
+})
 test('工具层：待验收任务只能由 leader 会话验收或退回', async () => {
   await withWorkspace(async (workspace) => {
     const h = makeHarness()
