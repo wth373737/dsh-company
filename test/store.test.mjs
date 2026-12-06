@@ -348,3 +348,26 @@ test('日志条目：结构化解析 kind/ref 与多行正文', async () => {
     assert.equal(entries[1].body, '第二行\n第三行')
   })
 })
+
+test('边文档上限：单条 64 KiB，单个文件 1 MiB', async () => {
+  await withStore(async (store) => {
+    await store.init()
+
+    // 单条超限：直接拒绝，并指向 layer 包。
+    await assert.rejects(() => store.appendEdge('leader', 'dept-exec', 'x'.repeat(70 * 1024)), /64 KiB/)
+
+    // 累积超限：文件到 1 MiB 后不再追加。
+    const chunk = 'y'.repeat(60 * 1024)
+    let rejected = false
+    for (let i = 0; i < 25; i += 1) {
+      try {
+        await store.appendEdge('leader', 'dept-exec', chunk)
+      } catch (error) {
+        rejected = true
+        assert.match(String(error), /1 MiB/)
+        break
+      }
+    }
+    assert.equal(rejected, true, '累计到 1 MiB 后应当拒绝')
+  })
+})

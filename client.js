@@ -114,6 +114,7 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = React.useState('')
       const [audit, setAudit] = React.useState(null)
       const [claimable, setClaimable] = React.useState(null)
+      const [reports, setReports] = React.useState(null)
       const [tasks, setTasks] = React.useState(null)
       const [merges, setMerges] = React.useState([])
       const [showDone, setShowDone] = React.useState(false)
@@ -322,6 +323,40 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const openReports = async () => {
+        setDetail(null)
+        setAudit(null)
+        setTasks(null)
+        setReports({ loading: true })
+        try {
+          const res = await fetch(`${api}/reports?sessionId=${encodeURIComponent(sessionId)}`, {
+            headers: { accept: 'application/json' },
+          })
+          const data = await res.json()
+          setReports(data.ok === false ? { error: data.message ?? '读取失败' } : { items: data.reports ?? [] })
+        } catch (error) {
+          setReports({ error: String(error) })
+        }
+      }
+
+      const openReport = async (id) => {
+        setReports((current) => ({ ...current, loading: true, error: undefined }))
+        try {
+          const res = await fetch(
+            `${api}/reports?sessionId=${encodeURIComponent(sessionId)}&id=${encodeURIComponent(id)}`,
+            { headers: { accept: 'application/json' } },
+          )
+          const data = await res.json()
+          if (data.ok === false) {
+            setReports((current) => ({ ...current, loading: false, error: data.message ?? '读取失败' }))
+            return
+          }
+          setReports((current) => ({ items: current?.items ?? [], current: { id, text: data.text ?? '' } }))
+        } catch (error) {
+          setReports((current) => ({ ...current, loading: false, error: String(error) }))
+        }
+      }
+
       const verdict = async (id, decision, note) => {
         try {
           const res = await fetch(`${api}/task-verdict`, {
@@ -516,6 +551,51 @@ window.__ModuleLoader__.load({
         : null
 
       const TASK_LABELS = { blocked: '阻塞', review: '待验收', doing: '进行中', todo: '待办', done: '完成' }
+
+      const reportsView = reports
+        ? h(
+            'div',
+            { style: { marginBottom: 8, paddingBottom: 8, borderBottom: '1px solid rgba(127,127,127,0.25)' } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 } },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => (reports.current ? setReports({ items: reports.items ?? [] }) : setReports(null)),
+                  style: miniBtn,
+                },
+                '← 返回',
+              ),
+              h('span', { style: { opacity: 0.85 } }, reports.current ? reports.current.id : `报告 ${(reports.items ?? []).length}`),
+            ),
+            reports.loading
+              ? h('div', { style: { opacity: 0.6 } }, '读取中…')
+              : reports.error
+                ? h('div', { style: { color: '#d9534f' } }, reports.error)
+                : reports.current
+                  ? h('pre', { style: { ...preStyle, maxHeight: 260 } }, reports.current.text || '（空）')
+                  : (reports.items ?? []).length === 0
+                    ? h('div', { style: { opacity: 0.6 } }, '还没有报告：让 leader 调 company_report')
+                    : (reports.items ?? []).map((item) =>
+                        h(
+                          'div',
+                          {
+                            key: item.id,
+                            onClick: () => openReport(item.id),
+                            style: {
+                              fontSize: 11,
+                              padding: '3px 0',
+                              cursor: 'pointer',
+                              borderTop: '1px solid rgba(127,127,127,0.15)',
+                            },
+                          },
+                          `${formatStamp(item.at)} · ${item.id} · ${Math.max(1, Math.round(item.bytes / 1024))}K`,
+                        ),
+                      ),
+          )
+        : null
 
       const tasksView = tasks
         ? h(
@@ -716,7 +796,7 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { style: panelStyle },
-              tasks ? tasksView : audit ? auditView : detail ? detailView : null,
+              reports ? reportsView : tasks ? tasksView : audit ? auditView : detail ? detailView : null,
               h(
                 'div',
                 { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, opacity: 0.85 } },
@@ -727,6 +807,7 @@ window.__ModuleLoader__.load({
                   h('span', { style: { opacity: 0.75 } }, `${roles.length} 个职位`),
                   h('button', { type: 'button', onClick: openAudit, style: miniBtn }, '审计'),
                   h('button', { type: 'button', onClick: openTasks, style: miniBtn }, '任务'),
+                  h('button', { type: 'button', onClick: openReports, style: miniBtn }, '报告'),
                   merges.length > 0
                     ? h(
                         'button',
